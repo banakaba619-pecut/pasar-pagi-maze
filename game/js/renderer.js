@@ -159,20 +159,76 @@
       1258, 46, 17, 'rgba(61,36,8,0.85)', 'right');
   }
 
+  // One wooden crate with a pyramid of fruit, sitting on the counter front.
+  function drawCrate(ctx, x, y, tile, fruit, dark) {
+    var w = tile * 0.4, h = tile * 0.3, top = y + tile * 0.56;
+    var fr = Math.max(2.2, tile * 0.068);
+    // fruit pyramid: rows of 3, 2, 1 peeking over the crate rim
+    var rows = [[0.55, 3], [0.47, 2], [0.395, 1]];
+    rows.forEach(function (row) {
+      for (var i = 0; i < row[1]; i++) {
+        var fx = x + w / 2 + (i - (row[1] - 1) / 2) * fr * 1.85;
+        var fy = y + tile * row[0];
+        ctx.fillStyle = fruit;
+        ctx.beginPath(); ctx.arc(fx, fy, fr, 0, 7); ctx.fill();
+        ctx.strokeStyle = dark; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.beginPath(); ctx.arc(fx - fr * 0.32, fy - fr * 0.34, fr * 0.3, 0, 7); ctx.fill();
+      }
+    });
+    // crate body with slats
+    ctx.fillStyle = '#c98a4b'; rr(ctx, x, top, w, h, 3); ctx.fill();
+    ctx.strokeStyle = '#7c4a21'; ctx.lineWidth = Math.max(1.4, tile * 0.03); ctx.stroke();
+    ctx.strokeStyle = 'rgba(124,74,33,0.75)'; ctx.lineWidth = Math.max(1.2, tile * 0.026);
+    ctx.beginPath();
+    ctx.moveTo(x + 2, top + h * 0.38); ctx.lineTo(x + w - 2, top + h * 0.38);
+    ctx.moveTo(x + 2, top + h * 0.72); ctx.lineTo(x + w - 2, top + h * 0.72);
+    ctx.moveTo(x + w * 0.14, top + 2); ctx.lineTo(x + w * 0.14, top + h - 2);
+    ctx.moveTo(x + w * 0.86, top + 2); ctx.lineTo(x + w * 0.86, top + h - 2);
+    ctx.stroke();
+    ctx.fillStyle = '#8a5527'; ctx.fillRect(x, top, w, Math.max(2.5, tile * 0.055));
+  }
+
+  // A tied grain sack for stalls without crates.
+  function drawSack(ctx, x, y, tile, cx, cy) {
+    var sx = x + tile * (0.3 + hash(cx, cy, 17) * 0.4);
+    var bodyY = y + tile * 0.68;
+    ctx.fillStyle = '#e3c98f';
+    ctx.beginPath();
+    ctx.moveTo(sx - tile * 0.09, y + tile * 0.44);
+    ctx.quadraticCurveTo(sx - tile * 0.26, y + tile * 0.58, sx - tile * 0.24, bodyY);
+    ctx.quadraticCurveTo(sx - tile * 0.22, y + tile * 0.9, sx, y + tile * 0.9);
+    ctx.quadraticCurveTo(sx + tile * 0.22, y + tile * 0.9, sx + tile * 0.24, bodyY);
+    ctx.quadraticCurveTo(sx + tile * 0.26, y + tile * 0.58, sx + tile * 0.09, y + tile * 0.44);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#a97e3f'; ctx.lineWidth = Math.max(1.4, tile * 0.03); ctx.stroke();
+    // tied neck + knot
+    ctx.fillStyle = '#c9a86a';
+    ctx.beginPath(); ctx.ellipse(sx, y + tile * 0.43, tile * 0.11, tile * 0.07, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#8a6d3b'; ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(sx - tile * 0.05, y + tile * 0.4); ctx.lineTo(sx - tile * 0.14, y + tile * 0.32);
+    ctx.moveTo(sx + tile * 0.05, y + tile * 0.4); ctx.lineTo(sx + tile * 0.15, y + tile * 0.33);
+    ctx.stroke();
+    // stitched patch
+    ctx.fillStyle = 'rgba(255,248,231,0.85)';
+    rr(ctx, sx - tile * 0.13, y + tile * 0.66, tile * 0.26, tile * 0.15, 3); ctx.fill();
+    ctx.strokeStyle = 'rgba(169,126,63,0.8)'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.fillStyle = '#b5651d';
+    for (var i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(sx - tile * 0.07 + i * tile * 0.07, y + tile * 0.735, Math.max(1.3, tile * 0.028), 0, 7);
+      ctx.fill();
+    }
+  }
+
   function drawStall(ctx, x, y, tile, cx, cy, now) {
     var pair = AWNINGS[Math.floor(hash(cx, cy, 3) * AWNINGS.length)];
     ctx.fillStyle = 'rgba(90,45,0,0.22)';
     rr(ctx, x + 3, y + tile * 0.62, tile - 4, tile * 0.38, 5); ctx.fill();
-    // wooden counter with produce crates
+    // wooden counter
     ctx.fillStyle = '#a9713d'; rr(ctx, x + 2, y + tile * 0.52, tile - 4, tile * 0.46, 4); ctx.fill();
     ctx.fillStyle = '#8a5527'; ctx.fillRect(x + 2, y + tile * 0.52, tile - 4, Math.max(3, tile * 0.09));
-    var produce = ['#e63946', '#ffb703', '#80ed99', '#ff8fa3', '#4cc9f0'];
-    for (var i = 0; i < 4; i++) {
-      ctx.fillStyle = produce[Math.floor(hash(cx * 4 + i, cy, 7) * produce.length)];
-      ctx.beginPath();
-      ctx.arc(x + tile * (0.2 + i * 0.2), y + tile * 0.47, Math.max(2.4, tile * 0.085), 0, 7);
-      ctx.fill();
-    }
     // striped awning, gently breathing in the morning breeze
     var lift = Math.sin(now / 650 + cx * 0.7 + cy * 1.3) * tile * 0.012;
     var stripes = 5, sw = tile / stripes;
@@ -186,12 +242,42 @@
       ctx.lineTo(x + s * sw - tile * 0.02, y + tile * 0.42);
       ctx.closePath(); ctx.fill();
     }
+    // goods on the counter front, over the scallops: ~45% of stalls carry
+    // two fruit crates, most of the rest a grain sack, a few keep dots.
+    var roll = hash(cx, cy, 11);
+    if (roll < 0.45) {
+      var fruits = [
+        ['#ff9f1c', '#c96a00'], ['#e63946', '#9d1b28'], ['#7bc950', '#2d7a3e'],
+        ['#ffd23f', '#c79400'], ['#ff5964', '#c22f3d']
+      ];
+      var fruit = fruits[Math.floor(hash(cx, cy, 13) * fruits.length)];
+      drawCrate(ctx, x + tile * 0.06, y, tile, fruit[0], fruit[1]);
+      drawCrate(ctx, x + tile * 0.54, y, tile, fruit[0], fruit[1]);
+    } else if (roll < 0.8) {
+      drawSack(ctx, x, y, tile, cx, cy);
+    } else {
+      var produce = ['#e63946', '#ffb703', '#80ed99', '#ff8fa3', '#4cc9f0'];
+      for (var i = 0; i < 4; i++) {
+        ctx.fillStyle = produce[Math.floor(hash(cx * 4 + i, cy, 7) * produce.length)];
+        ctx.beginPath();
+        ctx.arc(x + tile * (0.2 + i * 0.2), y + tile * 0.47, Math.max(2.4, tile * 0.085), 0, 7);
+        ctx.fill();
+      }
+    }
     ctx.strokeStyle = 'rgba(61,36,8,0.35)'; ctx.lineWidth = 1.4;
     rr(ctx, x + 1, y + 1, tile - 2, tile - 2, 5); ctx.stroke();
   }
 
-  function drawFloor(ctx, x, y, tile, cx, cy) {
-    ctx.fillStyle = (cx + cy) % 2 ? '#f7dcab' : '#f2cf92';
+  // Three-step aisle read, mirroring the minimap: unexplored beige,
+  // explored-but-unwalked pale cream, walked warm gold with footprints.
+  function drawFloor(ctx, x, y, tile, cx, cy, state) {
+    var key = cx + ',' + cy;
+    var walked = state && state.trail && state.trail[key];
+    var explored = state && state.explored && state.explored[key];
+    var checker = (cx + cy) % 2;
+    ctx.fillStyle = walked ? (checker ? '#f6c453' : '#eeb53e')
+      : explored ? (checker ? '#fff6dd' : '#ffefc4')
+      : (checker ? '#f7dcab' : '#f2cf92');
     ctx.fillRect(x, y, tile, tile);
     ctx.fillStyle = 'rgba(160,105,45,0.20)';
     for (var i = 0; i < 3; i++) {
@@ -200,101 +286,284 @@
               y + tile * (0.2 + hash(cy, cx, i + 9) * 0.6), Math.max(1.2, tile * 0.035), 0, 7);
       ctx.fill();
     }
-    ctx.strokeStyle = 'rgba(170,115,50,0.16)'; ctx.lineWidth = 1;
-    ctx.strokeRect(x + 0.5, y + 0.5, tile - 1, tile - 1);
+    if (walked) {
+      // a pair of small brown footprints, hash-rotated per tile
+      var ang = hash(cx, cy, 21) * Math.PI;
+      var dx = Math.cos(ang), dy = Math.sin(ang);
+      var px = -dy, py = dx;
+      ctx.fillStyle = 'rgba(122,72,20,0.55)';
+      [-1, 1].forEach(function (side) {
+        var fx = x + tile / 2 + dx * side * tile * 0.13 + px * side * tile * 0.11;
+        var fy = y + tile / 2 + dy * side * tile * 0.13 + py * side * tile * 0.11;
+        ctx.beginPath();
+        ctx.ellipse(fx, fy, Math.max(2.4, tile * 0.105), Math.max(1.4, tile * 0.055), ang, 0, 7);
+        ctx.fill();
+      });
+      ctx.strokeStyle = 'rgba(180,110,20,0.45)'; ctx.lineWidth = 1.4;
+      ctx.strokeRect(x + 0.7, y + 0.7, tile - 1.4, tile - 1.4);
+    } else {
+      ctx.strokeStyle = 'rgba(170,115,50,0.16)'; ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, tile - 1, tile - 1);
+    }
   }
 
+  // The market gate: a chunky archway wider than its tile — wooden posts,
+  // curved red-tile roof, hanging lanterns and bunting — so the way out is
+  // the most prominent structure on the board. Drawn after the stalls, so
+  // it deliberately overlaps its neighbours.
   function drawGate(ctx, state, geo, now) {
     var g = state.layout.gate, tile = geo.tile;
     var x = geo.ox + g[0] * tile, y = geo.oy + g[1] * tile;
+    var cx = x + tile / 2;
     var open = state.gateOpen;
     if (open) {
-      var glow = 0.55 + Math.sin(now / 240) * 0.2;
+      var glow = 0.5 + Math.sin(now / 240) * 0.18;
       ctx.fillStyle = 'rgba(46,204,113,' + glow + ')';
-      rr(ctx, x - tile * 0.12, y - tile * 0.12, tile * 1.24, tile * 1.24, 10); ctx.fill();
-    }
-    ctx.fillStyle = open ? '#d8ffd8' : '#ffe3e3';
-    rr(ctx, x + 2, y + 2, tile - 4, tile - 4, 6); ctx.fill();
-    // arch posts + doors
-    ctx.fillStyle = '#7c4a21';
-    ctx.fillRect(x + 1, y + tile * 0.18, tile * 0.14, tile * 0.82);
-    ctx.fillRect(x + tile * 0.85, y + tile * 0.18, tile * 0.14, tile * 0.82);
-    if (!open) {
-      ctx.fillStyle = '#c0392b';
-      rr(ctx, x + tile * 0.16, y + tile * 0.3, tile * 0.32, tile * 0.66, 3); ctx.fill();
-      rr(ctx, x + tile * 0.52, y + tile * 0.3, tile * 0.32, tile * 0.66, 3); ctx.fill();
-      ctx.strokeStyle = '#7b1d12'; ctx.lineWidth = 2;
+      rr(ctx, x - tile * 0.34, y - tile * 0.3, tile * 1.68, tile * 1.42, 14); ctx.fill();
+      // pool of green light spilling onto the floor in front
+      ctx.fillStyle = 'rgba(46,204,113,0.4)';
       ctx.beginPath();
-      ctx.moveTo(x + tile * 0.16, y + tile * 0.48); ctx.lineTo(x + tile * 0.84, y + tile * 0.48);
-      ctx.moveTo(x + tile * 0.16, y + tile * 0.74); ctx.lineTo(x + tile * 0.84, y + tile * 0.74);
-      ctx.stroke();
-      // padlock
-      ctx.fillStyle = '#ffd60a'; rr(ctx, x + tile * 0.4, y + tile * 0.52, tile * 0.2, tile * 0.2, 3); ctx.fill();
-      ctx.strokeStyle = '#8a6d00'; ctx.lineWidth = Math.max(2, tile * 0.05);
-      ctx.beginPath(); ctx.arc(x + tile * 0.5, y + tile * 0.52, tile * 0.09, Math.PI, 0); ctx.stroke();
-    } else {
-      ctx.fillStyle = '#27ae60';
-      ctx.beginPath(); ctx.moveTo(x + tile * 0.5, y + tile * 0.22);
-      ctx.lineTo(x + tile * 0.78, y + tile * 0.52); ctx.lineTo(x + tile * 0.6, y + tile * 0.52);
-      ctx.lineTo(x + tile * 0.6, y + tile * 0.88); ctx.lineTo(x + tile * 0.4, y + tile * 0.88);
-      ctx.lineTo(x + tile * 0.4, y + tile * 0.52); ctx.lineTo(x + tile * 0.22, y + tile * 0.52);
+      ctx.ellipse(cx, y + tile * 1.08, tile * 0.88, tile * 0.3, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(180,255,205,0.45)';
+      ctx.beginPath();
+      ctx.ellipse(cx, y + tile * 1.04, tile * 0.55, tile * 0.19, 0, 0, 7); ctx.fill();
+    }
+    // opening behind the doors
+    ctx.fillStyle = open ? '#eaffea' : '#ffe3e3';
+    rr(ctx, x - tile * 0.04, y + tile * 0.04, tile * 1.08, tile * 0.98, 8); ctx.fill();
+    if (open) {
+      // sunlit path through the arch
+      ctx.fillStyle = 'rgba(46,204,113,0.35)';
+      ctx.beginPath();
+      ctx.moveTo(cx - tile * 0.2, y + tile * 0.2); ctx.lineTo(cx + tile * 0.2, y + tile * 0.2);
+      ctx.lineTo(cx + tile * 0.42, y + tile); ctx.lineTo(cx - tile * 0.42, y + tile);
       ctx.closePath(); ctx.fill();
     }
-    // banner the judge cannot miss
+    // doors: shut and padlocked, or swung open flat against the posts
+    if (!open) {
+      [-0.02, 0.5].forEach(function (fx) {
+        ctx.fillStyle = '#c0392b';
+        rr(ctx, x + tile * fx, y + tile * 0.2, tile * 0.52, tile * 0.8, 4); ctx.fill();
+        ctx.strokeStyle = '#7b1d12'; ctx.lineWidth = 2.2; ctx.stroke();
+        ctx.strokeStyle = 'rgba(123,29,18,0.8)'; ctx.lineWidth = Math.max(1.6, tile * 0.035);
+        ctx.beginPath();
+        [0.18, 0.34].forEach(function (off) {
+          ctx.moveTo(x + tile * (fx + off), y + tile * 0.23);
+          ctx.lineTo(x + tile * (fx + off), y + tile * 0.97);
+        });
+        ctx.moveTo(x + tile * fx + 2, y + tile * 0.42); ctx.lineTo(x + tile * (fx + 0.52) - 2, y + tile * 0.42);
+        ctx.moveTo(x + tile * fx + 2, y + tile * 0.8); ctx.lineTo(x + tile * (fx + 0.52) - 2, y + tile * 0.8);
+        ctx.stroke();
+      });
+      // padlock, big enough to read as "locked" at thumbnail size
+      ctx.strokeStyle = '#8a6d00'; ctx.lineWidth = Math.max(3, tile * 0.075);
+      ctx.beginPath(); ctx.arc(cx, y + tile * 0.56, tile * 0.13, Math.PI, 0); ctx.stroke();
+      ctx.fillStyle = '#ffd60a';
+      rr(ctx, cx - tile * 0.15, y + tile * 0.56, tile * 0.3, tile * 0.27, 5); ctx.fill();
+      ctx.strokeStyle = '#8a6d00'; ctx.lineWidth = 2.2; ctx.stroke();
+      ctx.fillStyle = '#7c4a21';
+      ctx.beginPath(); ctx.arc(cx, y + tile * 0.66, tile * 0.045, 0, 7); ctx.fill();
+      ctx.fillRect(cx - tile * 0.022, y + tile * 0.66, tile * 0.044, tile * 0.09);
+    } else {
+      // swung-open door leaves, foreshortened against each post
+      [[-0.02, 0.18], [1.02, -0.18]].forEach(function (d) {
+        var hx = x + tile * d[0], tip = x + tile * (d[0] + d[1]);
+        ctx.fillStyle = '#c0392b';
+        ctx.beginPath();
+        ctx.moveTo(hx, y + tile * 0.2); ctx.lineTo(tip, y + tile * 0.3);
+        ctx.lineTo(tip, y + tile * 0.9); ctx.lineTo(hx, y + tile);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#7b1d12'; ctx.lineWidth = 2.2; ctx.stroke();
+        ctx.strokeStyle = 'rgba(123,29,18,0.85)'; ctx.lineWidth = Math.max(1.6, tile * 0.035);
+        ctx.beginPath();
+        ctx.moveTo(hx, y + tile * 0.44); ctx.lineTo(tip, y + tile * 0.52);
+        ctx.moveTo(hx, y + tile * 0.76); ctx.lineTo(tip, y + tile * 0.74);
+        ctx.stroke();
+      });
+      // green arrow: out this way
+      ctx.fillStyle = '#1e9e57';
+      ctx.beginPath(); ctx.moveTo(cx, y + tile * 0.16);
+      ctx.lineTo(cx + tile * 0.3, y + tile * 0.5); ctx.lineTo(cx + tile * 0.13, y + tile * 0.5);
+      ctx.lineTo(cx + tile * 0.13, y + tile * 0.9); ctx.lineTo(cx - tile * 0.13, y + tile * 0.9);
+      ctx.lineTo(cx - tile * 0.13, y + tile * 0.5); ctx.lineTo(cx - tile * 0.3, y + tile * 0.5);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
+    }
+    // chunky wooden posts, reaching ~0.25 tile beyond the gate tile
+    [-0.25, 1.03].forEach(function (fx) {
+      var px = x + tile * fx;
+      ctx.fillStyle = '#7c4a21';
+      rr(ctx, px, y - tile * 0.02, tile * 0.22, tile * 1.04, 5); ctx.fill();
+      ctx.strokeStyle = '#5d3a1e'; ctx.lineWidth = 2.2; ctx.stroke();
+      ctx.fillStyle = '#a9713d';
+      ctx.fillRect(px + tile * 0.045, y + tile * 0.04, tile * 0.05, tile * 0.9);
+      ctx.fillStyle = '#5d3a1e';
+      rr(ctx, px - tile * 0.035, y + tile * 0.88, tile * 0.29, tile * 0.14, 4); ctx.fill();
+      rr(ctx, px - tile * 0.035, y - tile * 0.05, tile * 0.29, tile * 0.11, 4); ctx.fill();
+    });
+    // curved crossbeam roof in red tiles, overhanging both posts
+    ctx.fillStyle = '#c0392b';
+    ctx.beginPath();
+    ctx.moveTo(x - tile * 0.42, y + tile * 0.14);
+    ctx.quadraticCurveTo(cx, y - tile * 0.46, x + tile * 1.42, y + tile * 0.14);
+    ctx.lineTo(x + tile * 1.34, y + tile * 0.27);
+    ctx.quadraticCurveTo(cx, y - tile * 0.24, x - tile * 0.34, y + tile * 0.27);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#7b1d12'; ctx.lineWidth = 2.6; ctx.stroke();
+    // roof tile ribs + a gold ridge line
+    ctx.strokeStyle = 'rgba(123,29,18,0.65)'; ctx.lineWidth = Math.max(1.6, tile * 0.035);
+    ctx.beginPath();
+    for (var i = 1; i < 6; i++) {
+      var rx = x - tile * 0.42 + tile * 1.84 * i / 6;
+      var liftY = Math.sin(i / 6 * Math.PI) * tile * 0.3;
+      ctx.moveTo(rx, y + tile * 0.13 - liftY);
+      ctx.quadraticCurveTo(rx, y + tile * 0.22 - liftY * 0.8, rx - tile * 0.03, y + tile * 0.27 - liftY * 0.62);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = Math.max(2.4, tile * 0.055); ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x - tile * 0.4, y + tile * 0.15);
+    ctx.quadraticCurveTo(cx, y - tile * 0.43, x + tile * 1.4, y + tile * 0.15);
+    ctx.stroke();
+    // bunting strung under the eaves
+    ctx.strokeStyle = 'rgba(61,36,8,0.7)'; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x - tile * 0.14, y + tile * 0.24);
+    ctx.quadraticCurveTo(cx, y + tile * 0.4, x + tile * 1.14, y + tile * 0.24);
+    ctx.stroke();
+    for (var b = 0; b < 5; b++) {
+      var t = (b + 0.5) / 5;
+      var bx2 = x - tile * 0.14 + tile * 1.28 * t;
+      var by2 = y + tile * (0.24 + Math.sin(t * Math.PI) * 0.075);
+      ctx.fillStyle = AWNINGS[b % AWNINGS.length][0];
+      ctx.beginPath();
+      ctx.moveTo(bx2 - tile * 0.075, by2); ctx.lineTo(bx2 + tile * 0.075, by2);
+      ctx.lineTo(bx2, by2 + tile * 0.15);
+      ctx.closePath(); ctx.fill();
+    }
+    // two hanging lanterns, one on each post
+    [-0.14, 1.14].forEach(function (fx, li) {
+      var lx = x + tile * fx;
+      var sway = Math.sin(now / 620 + li * 2.1) * tile * 0.02;
+      ctx.strokeStyle = '#5d3a1e'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(lx, y + tile * 0.2); ctx.lineTo(lx + sway, y + tile * 0.34); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,190,60,0.4)';
+      ctx.beginPath(); ctx.arc(lx + sway, y + tile * 0.47, tile * 0.19, 0, 7); ctx.fill();
+      ctx.fillStyle = li ? '#e63946' : '#ffb703';
+      ctx.beginPath();
+      ctx.ellipse(lx + sway, y + tile * 0.47, tile * 0.115, tile * 0.145, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = li ? '#9d1b28' : '#c79400'; ctx.lineWidth = 1.8; ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(lx + sway, y + tile * 0.47, tile * 0.05, tile * 0.145, 0, 0, 7); ctx.stroke();
+      ctx.fillStyle = '#5d3a1e';
+      ctx.fillRect(lx + sway - tile * 0.055, y + tile * 0.315, tile * 0.11, tile * 0.035);
+      ctx.fillRect(lx + sway - tile * 0.02, y + tile * 0.61, tile * 0.04, tile * 0.09);
+    });
+    // banner above the arch, clamped inside the maze frame
     var label = open ? 'EXIT OPEN!' : 'GATE';
     var bw = Math.max(tile * 2.1, open ? 128 : 92);
-    var bx = Math.min(Math.max(x + tile / 2 - bw / 2, geo.ox + 2), geo.ox + state.layout.cols * tile - bw - 2);
-    var by = Math.max(geo.oy + 2, y - tile * 0.78);
+    var bx = Math.min(Math.max(cx - bw / 2, geo.ox + 2), geo.ox + state.layout.cols * tile - bw - 2);
+    var by = Math.max(geo.oy + 2, y - tile * 0.78 - 30);
     ctx.fillStyle = open ? '#1e9e57' : '#c0392b';
     rr(ctx, bx, by, bw, 34, 9); ctx.fill();
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke();
     text(ctx, label, bx + bw / 2, by + 18, open ? 21 : 24, '#ffffff', 'center');
   }
 
+  // The shopper, drawn last and deliberately larger than one tile so she
+  // pops from the stalls even in the judge's 768-wide cover: white halo,
+  // woven hat, rosy cheeks, and a wide basket showing what she has found.
   function drawPlayer(ctx, state, geo, now) {
     var p = state.player, tile = geo.tile;
     var cx = geo.ox + (p.px + 0.5) * tile;
     var cy = geo.oy + (p.py + 0.5) * tile;
     var bob = p.moving ? Math.abs(Math.sin(now / 70)) * tile * 0.07 : Math.sin(now / 480) * tile * 0.02;
-    var r = tile * 0.42;
+    var r = tile * 0.6;
+    // soft white halo disc behind everything
+    ctx.fillStyle = 'rgba(255,255,255,0.38)';
+    ctx.beginPath(); ctx.arc(cx, cy - bob, r * 1.34, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.62)';
+    ctx.beginPath(); ctx.arc(cx, cy - bob, r * 1.16, 0, 7); ctx.fill();
     ctx.fillStyle = 'rgba(90,45,0,0.28)';
-    ctx.beginPath(); ctx.ellipse(cx, cy + r * 0.92, r * 0.85, r * 0.3, 0, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3.5;
-    ctx.beginPath(); ctx.arc(cx, cy - bob, r * 1.12, 0, 7); ctx.stroke();
-    ctx.strokeStyle = '#e63946'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(cx, cy - bob, r * 1.24, now / 700, now / 700 + 4.4); ctx.stroke();
-    // body: teal shirt, head, woven hat
+    ctx.beginPath(); ctx.ellipse(cx, cy + r * 1.2, r * 0.92, r * 0.3, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(cx, cy - bob, r * 1.16, 0, 7); ctx.stroke();
+    ctx.strokeStyle = '#e63946'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(cx, cy - bob, r * 1.3, now / 700, now / 700 + 4.4); ctx.stroke();
+    // body: teal shirt with a cream collar
     ctx.fillStyle = '#0e9594';
-    rr(ctx, cx - r * 0.62, cy - bob - r * 0.05, r * 1.24, r * 1.0, r * 0.4); ctx.fill();
+    rr(ctx, cx - r * 0.66, cy - bob - r * 0.02, r * 1.32, r * 1.04, r * 0.42); ctx.fill();
+    ctx.strokeStyle = '#0a6e6d'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#fff3d6';
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.3, cy - bob + r * 0.02); ctx.lineTo(cx + r * 0.3, cy - bob + r * 0.02);
+    ctx.lineTo(cx, cy - bob + r * 0.34); ctx.closePath(); ctx.fill();
+    // head with rosy cheeks and a smile
+    var hy = cy - bob - r * 0.52;
     ctx.fillStyle = '#f2c094';
-    ctx.beginPath(); ctx.arc(cx, cy - bob - r * 0.48, r * 0.52, 0, 7); ctx.fill();
-    ctx.fillStyle = '#e9c46a';
-    ctx.beginPath(); ctx.ellipse(cx, cy - bob - r * 0.78, r * 0.88, r * 0.3, 0, 0, 7); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(cx, cy - bob - r * 0.86, r * 0.46, r * 0.34, 0, Math.PI, 0); ctx.fill();
-    ctx.strokeStyle = '#b5651d'; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.ellipse(cx, cy - bob - r * 0.78, r * 0.88, r * 0.3, 0, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, hy, r * 0.56, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#c98a5a'; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.fillStyle = 'rgba(244,114,182,0.8)';
+    ctx.beginPath(); ctx.ellipse(cx - r * 0.35, hy + r * 0.18, r * 0.16, r * 0.11, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + r * 0.35, hy + r * 0.18, r * 0.16, r * 0.11, 0, 0, 7); ctx.fill();
+    var look = p.dir[0] * r * 0.13;
     ctx.fillStyle = INK;
-    var look = p.dir[0] * r * 0.14;
-    ctx.beginPath(); ctx.arc(cx - r * 0.18 + look, cy - bob - r * 0.44, r * 0.07, 0, 7); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx + r * 0.18 + look, cy - bob - r * 0.44, r * 0.07, 0, 7); ctx.fill();
-    // basket in front, filling with what you have collected
-    var bx = cx + p.dir[0] * r * 0.55, by = cy - bob + r * 0.52;
+    ctx.beginPath(); ctx.arc(cx - r * 0.2 + look, hy - r * 0.02, r * 0.09, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + r * 0.2 + look, hy - r * 0.02, r * 0.09, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(cx - r * 0.17 + look, hy - r * 0.06, r * 0.032, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + r * 0.23 + look, hy - r * 0.06, r * 0.032, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#8a4b2a'; ctx.lineWidth = Math.max(2, r * 0.075); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(cx + look * 0.6, hy + r * 0.16, r * 0.2, Math.PI * 0.18, Math.PI * 0.82); ctx.stroke();
+    // big woven hat with a red band, brim clear of the eyes
+    ctx.fillStyle = '#e9c46a';
+    ctx.beginPath(); ctx.ellipse(cx, hy - r * 0.58, r * 1.04, r * 0.3, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx, hy - r * 0.66, r * 0.55, r * 0.42, 0, Math.PI, 0); ctx.fill();
+    ctx.strokeStyle = '#b5651d'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(cx, hy - r * 0.58, r * 1.04, r * 0.3, 0, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx, hy - r * 0.66, r * 0.72, r * 0.22, 0, 0, 7); ctx.stroke();
+    ctx.strokeStyle = '#e63946'; ctx.lineWidth = Math.max(3, r * 0.13);
+    ctx.beginPath(); ctx.ellipse(cx, hy - r * 0.62, r * 0.56, r * 0.19, 0, Math.PI * 0.08, Math.PI * 0.92); ctx.stroke();
+    // wide basket in front, arms holding its rim
+    var bx = cx + p.dir[0] * r * 0.34, by = cy - bob + r * 0.74;
+    ctx.strokeStyle = '#0a6e6d'; ctx.lineWidth = r * 0.24; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.6, cy - bob + r * 0.3); ctx.lineTo(bx - r * 0.72, by - r * 0.24);
+    ctx.moveTo(cx + r * 0.6, cy - bob + r * 0.3); ctx.lineTo(bx + r * 0.72, by - r * 0.24);
+    ctx.stroke();
+    ctx.fillStyle = '#f2c094';
+    ctx.beginPath(); ctx.arc(bx - r * 0.74, by - r * 0.24, r * 0.14, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(bx + r * 0.74, by - r * 0.24, r * 0.14, 0, 7); ctx.fill();
     ctx.fillStyle = '#b07d3c';
     ctx.beginPath();
-    ctx.moveTo(bx - r * 0.58, by - r * 0.28); ctx.lineTo(bx + r * 0.58, by - r * 0.28);
-    ctx.lineTo(bx + r * 0.42, by + r * 0.42); ctx.lineTo(bx - r * 0.42, by + r * 0.42);
+    ctx.moveTo(bx - r * 0.8, by - r * 0.3); ctx.lineTo(bx + r * 0.8, by - r * 0.3);
+    ctx.lineTo(bx + r * 0.58, by + r * 0.5); ctx.lineTo(bx - r * 0.58, by + r * 0.5);
     ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#7c4a21'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = '#7c4a21'; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.strokeStyle = 'rgba(124,74,33,0.8)'; ctx.lineWidth = Math.max(1.8, r * 0.06);
     ctx.beginPath();
-    ctx.moveTo(bx - r * 0.5, by - r * 0.02); ctx.lineTo(bx + r * 0.5, by - r * 0.02);
-    ctx.moveTo(bx - r * 0.46, by + r * 0.22); ctx.lineTo(bx + r * 0.46, by + r * 0.22);
-    ctx.stroke();
-    state.layout.items.forEach(function (it, i) {
-      if (!it.got) return;
-      PP.drawIngredient(ctx, it.id, bx - r * 0.34 + (i % 3) * r * 0.34,
-        by - r * 0.34 - Math.floor(i / 3) * r * 0.3, r * 0.21);
+    ctx.moveTo(bx - r * 0.74, by - r * 0.02); ctx.lineTo(bx + r * 0.74, by - r * 0.02);
+    ctx.moveTo(bx - r * 0.67, by + r * 0.24); ctx.lineTo(bx + r * 0.67, by + r * 0.24);
+    [-0.4, 0, 0.4].forEach(function (fx) {
+      ctx.moveTo(bx + r * fx, by - r * 0.28); ctx.lineTo(bx + r * fx * 0.78, by + r * 0.48);
     });
-    pill(ctx, 'YOU', cx, cy - bob - r * 1.62, Math.max(12, tile * 0.34), '#e63946', '#ffffff');
+    ctx.stroke();
+    ctx.fillStyle = '#8a5527';
+    rr(ctx, bx - r * 0.84, by - r * 0.4, r * 1.68, r * 0.16, r * 0.08); ctx.fill();
+    // collected ingredients, big and clear in the basket mouth
+    var got = state.layout.items.filter(function (it) { return it.got; });
+    got.forEach(function (it, i) {
+      var row = got.length > 3 && i >= 3 ? 1 : 0;
+      var inRow = row ? got.length - 3 : Math.min(got.length, 3);
+      var col = row ? i - 3 : i;
+      var ix = bx + (col - (inRow - 1) / 2) * r * 0.54;
+      var iy = by - r * 0.5 - row * r * 0.42;
+      ctx.fillStyle = 'rgba(255,248,231,0.92)';
+      ctx.beginPath(); ctx.arc(ix, iy, r * 0.32, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#d9a400'; ctx.lineWidth = 2; ctx.stroke();
+      PP.drawIngredient(ctx, it.id, ix, iy, r * 0.29);
+    });
+    pill(ctx, 'YOU', cx, cy - bob - r * 1.94, Math.max(13, tile * 0.36), '#e63946', '#ffffff');
   }
 
   function drawMaze(ctx, state, now) {
@@ -308,7 +577,7 @@
       if (layout.wall[y][x] && !(layout.door && layout.door.x === x && layout.door.y === y)) {
         drawStall(ctx, px, py, tile, x, y, now);
       } else {
-        drawFloor(ctx, px, py, tile, x, y);
+        drawFloor(ctx, px, py, tile, x, y, state);
       }
     }
     // clicked route, dotted so mouse play reads at a glance

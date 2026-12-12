@@ -9,7 +9,7 @@
   var state = {
     screen: 'title', levelIdx: 0, layout: null,
     player: { x: 1, y: 1, px: 1, py: 1, dir: [1, 0], moving: false },
-    time: 0, moves: 0, charted: 0, explored: {},
+    time: 0, moves: 0, charted: 0, explored: {}, trail: {},
     hasKey: false, cartState: 0, gateOpen: false,
     path: [], heldDir: null, stepFrom: null, stepTo: null, stepT: 0,
     message: '', msgUntil: 0, particles: [],
@@ -86,6 +86,7 @@
     var s = state.layout.start;
     state.player = { x: s[0], y: s[1], px: s[0], py: s[1], dir: [1, 0], moving: false };
     state.time = 0; state.moves = 0; state.explored = {}; state.charted = 0;
+    state.trail = {}; state.trail[s[0] + ',' + s[1]] = true;
     state.hasKey = false; state.cartState = 0; state.gateOpen = false;
     state.path = []; state.stepFrom = null; state.stepTo = null;
     state.particles = []; state.started = false; state.leverCooldown = 0;
@@ -100,6 +101,7 @@
 
   function onEnterCell(x, y) {
     var layout = state.layout;
+    state.trail[x + ',' + y] = true;
     chartAround(x, y);
     layout.items.forEach(function (it) {
       if (!it.got && it.x === x && it.y === y) {
@@ -356,7 +358,7 @@
           state.player.dir = [Math.sign(c[0] - state.player.x), Math.sign(c[1] - state.player.y)];
           state.player.x = c[0]; state.player.y = c[1];
           state.player.px = c[0]; state.player.py = c[1];
-          state.moves++; chartAround(c[0], c[1]);
+          state.moves++; state.trail[c[0] + ',' + c[1]] = true; chartAround(c[0], c[1]);
         });
       }
       state.time = 47;
