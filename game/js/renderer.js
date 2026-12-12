@@ -169,10 +169,12 @@
     drawSky(ctx, state, now);
     pill(ctx, 'PASAR PAGI · BASKET RUN', 196, 46, 21, 'rgba(61,36,8,0.88)', '#ffe9b8');
     var level = state.layout.level;
+    var mode = PP.modeById(state.mode);
+    var par = PP.parFor(level, mode);
     var boxes = [
       ['LEVEL', (state.levelIdx + 1) + ' / ' + PP.LEVELS.length, null],
-      ['TIME / PAR', formatTime(state.time), state.time / level.parTime],
-      ['MOVES / PAR', String(state.moves), state.moves / level.parMoves]
+      ['TIME / PAR', formatTime(state.time), state.time / par.parTime],
+      ['MOVES / PAR', String(state.moves), state.moves / par.parMoves]
     ];
     boxes.forEach(function (b, i) {
       var x = 430 + i * 178;
@@ -182,13 +184,18 @@
       text(ctx, b[1], x + 82, 51, 30, INK, 'center');
       if (b[2] === null) {
         // current star pace if the run ended right now
-        drawStars(ctx, x + 82, 70, PP.starsFor(level, state.time, state.moves), 6.5);
+        drawStars(ctx, x + 82, 70, PP.starsFor(level, state.time, state.moves, mode), 6.5);
       } else {
         drawParBar(ctx, x + 16, 66, 132, b[2]);
       }
     });
     text(ctx, state.layout.level.title + ' · ' + state.layout.level.local,
-      1258, 46, 17, 'rgba(61,36,8,0.85)', 'right');
+      1258, 30, 17, 'rgba(61,36,8,0.85)', 'right');
+    // difficulty mode pill, always in the HUD
+    var modeColors = { santai: '#1e9e57', pasar: '#7c4a21', rush: '#c0392b' };
+    var modePills = { santai: 'MODE: SANTAI · EASY',
+      pasar: 'MODE: PASAR PAGI · NORMAL', rush: 'MODE: MORNING RUSH · SCORE ×2' };
+    pill(ctx, modePills[mode.id], 1146, 62, 15, modeColors[mode.id], '#ffffff');
   }
 
   // One wooden crate with a pyramid of fruit, sitting on the counter front.
@@ -267,10 +274,9 @@
     // wooden counter
     ctx.fillStyle = '#a9713d'; rr(ctx, x + 2, y + tile * 0.52, tile - 4, tile * 0.46, 4); ctx.fill();
     ctx.fillStyle = '#8a5527'; ctx.fillRect(x + 2, y + tile * 0.52, tile - 4, Math.max(3, tile * 0.09));
-    // Roof variety: about a third of stalls trade under a big market
-    // umbrella (payung) instead of a striped awning. The canopy is wide,
-    // segmented and scalloped, and the counter + goods stay in front, so
-    // the tile still reads instantly as a solid stall wall.
+    // Roof variety: ~a third of stalls trade under a big market umbrella
+    // (payung) instead of a striped awning; counter + goods stay in front,
+    // so the tile still reads instantly as a solid stall wall.
     var lift = Math.sin(now / 650 + cx * 0.7 + cy * 1.3) * tile * 0.012;
     if (hash(cx, cy, 23) < 0.3) {
       var ucx = x + tile / 2, ucy = y + tile * 0.3 + lift;
@@ -327,8 +333,8 @@
     ctx.beginPath();
     ctx.ellipse(x + tile / 2, y + tile * 0.52, tile * 0.5, tile * 0.09, 0, 0, 7);
     ctx.fill();
-    // goods on the counter front, over the scallops: ~45% of stalls carry
-    // two fruit crates, most of the rest a grain sack, a few keep dots.
+    // goods on the counter front: ~45% two fruit crates, most of the
+    // rest a grain sack, a few keep produce dots.
     var roll = hash(cx, cy, 11);
     if (roll < 0.45) {
       var fruits = [
@@ -354,10 +360,8 @@
   }
 
   // Three-step aisle read, mirroring the minimap: unexplored beige,
-  // explored-but-unwalked pale cream, walked warm gold with footprints.
-  // Every aisle is paved with a 2x2 grid of rounded stones over darker
-  // grout, so even unexplored corners feel finished; the grout deepens
-  // with the step, keeping the three states distinct at thumbnail size.
+  // explored pale cream, walked warm gold with footprints. Every aisle is
+  // 2x2 rounded paving stones over grout that deepens with the step.
   function drawFloor(ctx, x, y, tile, cx, cy, state) {
     var key = cx + ',' + cy;
     var walked = state && state.trail && state.trail[key];
@@ -410,10 +414,9 @@
     }
   }
 
-  // The market gate: a chunky archway wider than its tile — wooden posts,
-  // curved red-tile roof, hanging lanterns and bunting — so the way out is
-  // the most prominent structure on the board. Drawn after the stalls, so
-  // it deliberately overlaps its neighbours.
+  // The market gate: a chunky archway wider than its tile — posts, curved
+  // red-tile roof, lanterns, bunting — the board's most prominent structure,
+  // drawn after the stalls so it deliberately overlaps its neighbours.
   function drawGate(ctx, state, geo, now) {
     var g = state.layout.gate, tile = geo.tile;
     var x = geo.ox + g[0] * tile, y = geo.oy + g[1] * tile;
@@ -582,9 +585,8 @@
     text(ctx, label, bx + bw / 2, by + 18, open ? 21 : 24, '#ffffff', 'center');
   }
 
-  // The shopper, drawn last and deliberately larger than one tile so she
-  // pops from the stalls even in the judge's 768-wide cover: white halo,
-  // woven hat, rosy cheeks, and a wide basket showing what she has found.
+  // The shopper, drawn last and larger than one tile so she pops even in
+  // the 768-wide cover: halo, woven hat, basket showing what she has found.
   function drawPlayer(ctx, state, geo, now) {
     var p = state.player, tile = geo.tile;
     var cx = geo.ox + (p.px + 0.5) * tile;
@@ -682,11 +684,9 @@
       '#e63946', '#ffffff', geo, state.layout);
   }
 
-  // Mimi, the orange market cat who follows the shopper. Drawn at a fixed
-  // centre with radius r so the title/win modals can pose her too. Walking
-  // is a side profile facing `dir`; sitting is front-on with a curled tail.
-  // Teal collar + gold bell and tabby stripes keep her unmistakable next
-  // to the muted NPC shoppers; in the maze she also wears a MIMI name tag.
+  // Mimi, the orange market cat. Fixed centre + radius so title/win modals
+  // can pose her too; walking is side profile, sitting front-on. Teal
+  // collar, gold bell and tabby stripes keep her unmistakable.
   function drawCatShape(ctx, cx, cy, r, dir, sitting, now) {
     var fur = '#f59e0b', furDark = '#d97706', cream = '#fff3d6';
     ctx.fillStyle = 'rgba(90,45,0,0.16)';
@@ -886,12 +886,10 @@
       '#0f766e', '#ffffff', geo, state.layout);
   }
 
-  // ---- ambient market life: wandering shoppers, pigeons, pennants, pots --
-  // Purely decorative and non-colliding: anchors are hash-picked floor cells
-  // away from every gameplay cell, cached per layout, and motion is a slow
-  // deterministic ping-pong, so screenshots stay reproducible in spirit.
-  // Muted next to the hero, but each shopper gets her own colours, hat,
-  // skin tone and shopping carry — background characters, not clones.
+  // ---- ambient market life: shoppers, pigeons, pennants, pots ----------
+  // Decorative, non-colliding: hash-picked floor cells away from gameplay
+  // cells, cached per layout, slow deterministic ping-pong motion. Each
+  // shopper gets her own colours/hat/skin/carry — not clones.
   var NPC_PALETTES = [
     ['#7a8b6f', '#4e6445', '#e8b48c'], ['#6d7ea8', '#46557c', '#c98a5a'],
     ['#a87a8a', '#7c5264', '#8a5a3b'], ['#96865f', '#6b5d3f', '#f2c094'],
@@ -903,6 +901,7 @@
     var special = {}, specialList = [];
     function mark(x, y) { special[x + ',' + y] = true; specialList.push([x, y]); }
     layout.items.forEach(function (it) { mark(it.x, it.y); });
+    if (layout.quest) mark(layout.quest.x, layout.quest.y);
     mark(layout.gate[0], layout.gate[1]);
     mark(layout.start[0], layout.start[1]);
     if (layout.keyCell) mark(layout.keyCell.x, layout.keyCell.y);
@@ -919,10 +918,9 @@
     function spaced(list, x, y, gap) {
       return list.every(function (n) { return Math.hypot(n.x - x, n.y - y) > gap; });
     }
-    // The chili vendor: one stall-keeper stepped out in front of her stall,
-    // speech bubble and all. Her cell is hash-scored like the other ambient
-    // life but kept well clear of every gameplay cell, so her bubble can
-    // never sit on the gate, an ingredient, a spill or a tool label.
+    // The chili vendor, stepped out in front of her stall. Hash-scored
+    // like the other ambient life but kept clear of every gameplay cell,
+    // so her bubble never sits on a gate/ingredient/spill/tool label.
     var vendor = null, vendorScore = -Infinity;
     for (var pass = 0; pass < 2 && !vendor; pass++) {
       for (var vy = 3; vy < layout.rows - 2; vy++) for (var vx = 2; vx < layout.cols - 2; vx++) {
@@ -969,10 +967,8 @@
 
   PP.vendorFor = function (layout) { return ambientCells(layout).vendor; };
 
-  // The chili vendor herself: red headscarf, magenta apron, a crate of
-  // chilies and a waving arm, calling her prices to the aisle. Bigger and
-  // brighter than the ambient shoppers, smaller than the hero — and her
-  // speech bubble is part of the scene, tail and all, never a HUD overlay.
+  // The chili vendor: red headscarf, magenta apron, crate of chilies,
+  // waving arm. Her speech bubble is part of the scene, never a HUD overlay.
   function drawVendor(ctx, layout, geo, vendor, now) {
     var tile = geo.tile, r = tile * 0.42;
     var cx = geo.ox + (vendor.x + 0.5) * tile;
@@ -1267,8 +1263,8 @@
     ctx.closePath(); ctx.fill();
   }
 
-  // Direction hint: a pulsing arrow orbiting the shopper, pointing at the
-  // nearest missing ingredient — or at the gate once the list is complete.
+  // Direction hint: pulsing arrow orbiting the shopper, pointing at the
+  // nearest missing ingredient (or the gate once the list is complete).
   function drawHintArrow(ctx, state, geo, now) {
     var layout = state.layout, tile = geo.tile;
     var missing = layout.items.filter(function (it) { return !it.got; });
@@ -1291,10 +1287,8 @@
     var pcx = geo.ox + (state.player.px + 0.5) * tile;
     var pcy = geo.oy + (state.player.py + 0.5) * tile;
     var px = -uy, py = ux;
-    // Orbit clear of the halo and shifted a full tile sideways, then
-    // explicitly pushed out of the YOU pill's rectangle (the pill floats
-    // ~1.16 tiles above the shopper): the arrow and its name label must
-    // never cover the YOU label, whatever direction the target lies.
+    // Orbit clear of the halo, shifted a tile sideways, then pushed out
+    // of the YOU pill's rectangle: arrow and label never cover YOU.
     var orbit = tile * (1.3 + Math.sin(now / 300) * 0.07);
     var side = tile * 1.02;
     var size = Math.max(15, tile * 0.44) * (1 + Math.sin(now / 220) * 0.1);
@@ -1335,6 +1329,90 @@
       Math.max(labelHalf, labelSize));
     boardPill(ctx, label, labelAt[0], labelAt[1], labelSize,
       toGate ? '#1e9e57' : '#ffd60a', toGate ? '#ffffff' : INK, geo, layout);
+  }
+
+  // Vendor quest treat: magenta-gold starburst mat, unlike the gold
+  // ingredient glow, so "optional +500" reads at a glance.
+  function drawQuestItem(ctx, state, geo, now) {
+    var quest = state.layout.quest;
+    if (!quest || quest.got) return;
+    var tile = geo.tile;
+    var cx = geo.ox + (quest.x + 0.5) * tile;
+    var cy = geo.oy + (quest.y + 0.5) * tile + Math.sin(now / 300 + quest.x) * 2.5;
+    var pulse = 0.5 + 0.5 * Math.sin(now / 210);
+    ctx.fillStyle = 'rgba(239,71,111,' + (0.2 + pulse * 0.18) + ')';
+    ctx.beginPath(); ctx.arc(cx, cy, tile * (0.64 + pulse * 0.08), 0, 7); ctx.fill();
+    // rotating starburst rays behind the treat
+    ctx.fillStyle = 'rgba(255,183,3,0.75)';
+    ctx.beginPath();
+    for (var k = 0; k < 16; k++) {
+      var ang = now / 1400 + k * Math.PI / 8;
+      var rad = tile * (k % 2 ? 0.4 : 0.58);
+      var px = cx + Math.cos(ang) * rad, py = cy + Math.sin(ang) * rad;
+      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fff0f6';
+    ctx.beginPath(); ctx.arc(cx, cy, tile * 0.42, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#c2255c'; ctx.lineWidth = 2.6; ctx.stroke();
+    PP.drawIngredient(ctx, quest.id, cx, cy - tile * 0.04, tile * 0.32);
+    drawSparkle(ctx, cx - tile * 0.52, cy - tile * 0.42, tile * 0.11, '#ef476f');
+    drawSparkle(ctx, cx + tile * 0.54, cy - tile * 0.3, tile * 0.09, '#ffb703');
+    boardPill(ctx, '★ ' + PP.INGREDIENTS[quest.id].name.toUpperCase() + ' +' + quest.bonus,
+      cx, cy + tile * 0.56, Math.max(10.5, tile * 0.31), '#c2255c', '#ffffff',
+      geo, state.layout);
+  }
+
+  // Mimi smells it: speech bubble over the sitting cat, ingredient icon,
+  // dotted scent trail. Clamped inside the board, clear of the YOU pill.
+  function drawSniffBubble(ctx, state, geo, now) {
+    if (state.screen !== 'play' || now >= state.sniffUntil || !state.sniffTarget) return;
+    var tile = geo.tile, layout = state.layout;
+    var catCx = geo.ox + (state.cat.px + 0.5) * tile;
+    var catCy = geo.oy + (state.cat.py + 0.62) * tile;
+    var target = state.sniffTarget;
+    var tx = geo.ox + (target.x + 0.5) * tile, ty = geo.oy + (target.y + 0.5) * tile;
+    // dotted scent trail from Mimi's nose toward the ingredient
+    ctx.fillStyle = 'rgba(15,118,110,0.65)';
+    for (var i = 1; i <= 4; i++) {
+      var t = i / 5, wob = Math.sin(now / 260 + i * 1.6) * tile * 0.09;
+      ctx.beginPath();
+      ctx.arc(catCx + (tx - catCx) * t + wob, catCy - tile * 0.55 + (ty - catCy) * t,
+        Math.max(2.4, tile * 0.07), 0, 7);
+      ctx.fill();
+    }
+    var label = 'Mimi smells it!';
+    var size = Math.max(14, tile * 0.37);
+    ctx.font = '800 ' + size + 'px "Trebuchet MS", Verdana, sans-serif';
+    var w = ctx.measureText(label).width + tile * 0.95, h = size * 1.9;
+    // prefer above Mimi; drop below her when she is near the top row, and
+    // nudge sideways away from the shopper so YOU stays readable
+    var bx = catCx - w / 2 + (state.player.px >= state.cat.px ? -tile * 0.85 : tile * 0.85);
+    var by = catCy - tile * 2.15 - h;
+    if (by < geo.oy + 40) by = catCy + tile * 0.95;
+    bx = Math.min(Math.max(bx, geo.ox + 6), geo.ox + layout.cols * tile - w - 6);
+    by = Math.min(Math.max(by, geo.oy + 40), geo.oy + layout.rows * tile - h - 6);
+    ctx.fillStyle = 'rgba(90,45,0,0.18)';
+    rr(ctx, bx + 3, by + 4, w, h, 13); ctx.fill();
+    ctx.fillStyle = '#ffffff'; rr(ctx, bx, by, w, h, 13); ctx.fill();
+    ctx.strokeStyle = '#0f766e'; ctx.lineWidth = 2.8; ctx.stroke();
+    // bubble tail down to Mimi (or up, when the bubble sits below her)
+    var tailX = Math.min(Math.max(catCx, bx + 18), bx + w - 18);
+    var tailDown = by < catCy;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(tailX - 9, tailDown ? by + h - 2 : by + 2);
+    ctx.lineTo(tailX + 9, tailDown ? by + h - 2 : by + 2);
+    ctx.lineTo(catCx, tailDown ? catCy - tile * 0.62 : catCy + tile * 0.8);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#0f766e'; ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(tailX - 9, tailDown ? by + h - 3 : by + 3);
+    ctx.lineTo(catCx, tailDown ? catCy - tile * 0.62 : catCy + tile * 0.8);
+    ctx.lineTo(tailX + 9, tailDown ? by + h - 3 : by + 3);
+    ctx.stroke();
+    PP.drawIngredient(ctx, target.id, bx + tile * 0.42, by + h / 2, tile * 0.3);
+    text(ctx, label, bx + tile * 0.78, by + h / 2 + 1, size, '#0f766e', 'left');
   }
 
   function drawMaze(ctx, state, now) {
@@ -1481,9 +1559,8 @@
       boardPill(ctx, 'CART', cx2 + tile / 2, cy2 - tile * 0.16, Math.max(10, tile * 0.3),
         '#7c4a21', '#fff', geo, layout);
     });
-    // ingredients still to find: layered pulsing glow, an expanding ring
-    // and orbiting sparkles, named so the checklist maps to the maze. The
-    // nearest one (the hint arrow's target) wears a gold name pill.
+    // ingredients still to find: pulsing glow, expanding ring, orbiting
+    // sparkles, named for the checklist; the nearest wears a gold pill.
     var missingItems = layout.items.filter(function (it) { return !it.got; });
     var nearest = null, nearestDist = Infinity;
     missingItems.forEach(function (it) {
@@ -1517,14 +1594,21 @@
           k % 2 ? '#ffffff' : '#ffb703');
       }
       boardPill(ctx, PP.INGREDIENTS[it.id].name.toUpperCase(), cx3, cy3 + tile * 0.52,
-        Math.max(10, tile * 0.3), it === nearest ? '#ffd60a' : '#ffffff', INK, geo, layout);
+        Math.max(10, tile * 0.3),
+        it === nearest && PP.modeById(state.mode).hint ? '#ffd60a' : '#ffffff',
+        INK, geo, layout);
     });
+    drawQuestItem(ctx, state, geo, now);
     drawGate(ctx, state, geo, now);
     drawPlayer(ctx, state, geo, now);
     // Mimi sits in front of the shopper's halo edge, never under it;
-    // the hint arrow and YOU pill still draw clear of her
+    // the hint arrow and YOU pill still draw clear of her. Morning Rush
+    // hides the arrow entirely — Mimi's sniff bubble is the only guide.
     drawCat(ctx, state, geo, now);
-    if (state.screen === 'play') drawHintArrow(ctx, state, geo, now);
+    if (state.screen === 'play' && PP.modeById(state.mode).hint) {
+      drawHintArrow(ctx, state, geo, now);
+    }
+    drawSniffBubble(ctx, state, geo, now);
     // bunting over the market entrance row
     for (var b = 0; b < 16; b++) {
       var fx = geo.ox + (b + 0.5) * (layout.cols * tile / 16);
@@ -1581,6 +1665,20 @@
       ctx.arc(ox + (it.x + 0.5) * cell, y + (it.y + 0.5) * cell, Math.max(2.6, cell * 0.34), 0, 7);
       ctx.fill();
     });
+    if (layout.quest && !layout.quest.got) {
+      // magenta quest star on the map, matching its maze starburst
+      var qx = ox + (layout.quest.x + 0.5) * cell, qy = y + (layout.quest.y + 0.5) * cell;
+      ctx.fillStyle = '#ef476f';
+      ctx.beginPath();
+      for (var k = 0; k < 10; k++) {
+        var ang = -Math.PI / 2 + k * Math.PI / 5;
+        var rad = (k % 2 ? 0.45 : 1) * Math.max(4.5, cell * 0.55);
+        var px = qx + Math.cos(ang) * rad, py = qy + Math.sin(ang) * rad;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.stroke();
+    }
     ctx.fillStyle = state.gateOpen ? '#1e9e57' : '#c0392b';
     ctx.fillRect(ox + layout.gate[0] * cell - 1, y + layout.gate[1] * cell - 1, cell + 2, cell + 2);
     // Mimi as a small orange dot trailing the blue player dot
@@ -1599,6 +1697,8 @@
     return mh + 12;
   }
 
+  // Side panel: list, gate status, quest card, combo meter, minimap, par,
+  // buttons. Rows/minimap shrink as lists grow so all systems fit.
   function drawPanel(ctx, state, now) {
     var v = PP.VIEW, x = v.panelX, w = v.panelW;
     ctx.fillStyle = 'rgba(255,248,231,0.97)';
@@ -1610,7 +1710,7 @@
     pill(ctx, got + ' / ' + total, x + w - 52, v.mazeY + 22, 22,
       got === total ? '#1e9e57' : '#e63946', '#ffffff');
     var y = v.mazeY + 50;
-    var rowStep = total >= 5 ? 40 : 46, rowH = rowStep - 6;
+    var rowStep = total >= 5 ? 36 : total === 4 ? 40 : 42, rowH = rowStep - 6;
     state.layout.items.forEach(function (it) {
       var ing = PP.INGREDIENTS[it.id];
       ctx.fillStyle = it.got ? '#e2f7e6' : '#ffffff';
@@ -1620,8 +1720,8 @@
       ctx.strokeStyle = it.got ? '#1e9e57'
         : 'rgba(245,158,11,' + (0.45 + rowPulse * 0.55) + ')';
       ctx.lineWidth = it.got ? 2 : 2 + rowPulse * 1.6; ctx.stroke();
-      PP.drawIngredient(ctx, it.id, x + 42, y + rowH / 2, 14);
-      text(ctx, ing.name, x + 66, y + rowH / 2, 20, it.got ? '#1e7a46' : INK);
+      PP.drawIngredient(ctx, it.id, x + 42, y + rowH / 2, 13);
+      text(ctx, ing.name, x + 66, y + rowH / 2, 19, it.got ? '#1e7a46' : INK);
       text(ctx, ing.local, x + w - 78, y + rowH / 2, 15, '#9a5b13', 'right', 700);
       ctx.strokeStyle = it.got ? '#1e9e57' : '#c9a86a'; ctx.lineWidth = 2.5;
       rr(ctx, x + w - 58, y + rowH / 2 - 11, 22, 22, 5); ctx.stroke();
@@ -1633,30 +1733,85 @@
       }
       y += rowStep;
     });
-    // gate status: the goal, always in words
+    // gate status: the goal, always in words, tools on the second line
     y += 4;
     ctx.fillStyle = state.gateOpen ? '#1e9e57' : '#c0392b';
-    rr(ctx, x + 16, y, w - 32, 52, 12); ctx.fill();
+    rr(ctx, x + 16, y, w - 32, 50, 12); ctx.fill();
     text(ctx, state.gateOpen ? 'EXIT OPEN · RUN TO GATE!' :
       'GATE LOCKED · ' + (total - got) + ' TO FIND',
-      x + w / 2, y + 27, 19, '#ffffff', 'center');
-    y += 64;
-    if (state.layout.keyCell || state.layout.lever) {
-      var bits = [];
-      if (state.layout.keyCell) bits.push(state.hasKey ? 'KEY: IN BASKET' : 'KEY: FIND IT');
-      if (state.layout.lever) bits.push('CARTS: ' + (state.cartState === 0 ? 'WEST' : 'EAST'));
-      text(ctx, bits.join('   ·   '), x + w / 2, y + 8, 16, '#7c4a21', 'center');
-      y += 26;
+      x + w / 2, y + 19, 19, '#ffffff', 'center');
+    var bits = [];
+    if (state.layout.keyCell) bits.push(state.hasKey ? 'KEY: IN BASKET' : 'KEY: FIND IT');
+    if (state.layout.lever) bits.push('CARTS: ' + (state.cartState === 0 ? 'WEST' : 'EAST'));
+    text(ctx, bits.length ? bits.join('   ·   ') : 'fill the basket to open the gate',
+      x + w / 2, y + 39, 14, 'rgba(255,255,255,0.88)', 'center', 700);
+    y += 58;
+    // vendor bonus quest card: optional detour, +500, never blocks the gate
+    var quest = state.layout.quest;
+    if (quest) {
+      var qIng = PP.INGREDIENTS[quest.id];
+      ctx.fillStyle = quest.got ? '#e2f7e6' : '#fff3c4';
+      rr(ctx, x + 16, y, w - 32, 50, 12); ctx.fill();
+      ctx.strokeStyle = quest.got ? '#1e9e57' : '#c2255c';
+      ctx.lineWidth = 2.6;
+      if (!quest.got) ctx.setLineDash([7, 5]);
+      ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(x + 44, y + 25, 19, 0, 7); ctx.fill();
+      ctx.strokeStyle = quest.got ? '#1e9e57' : '#ef476f'; ctx.lineWidth = 2.2; ctx.stroke();
+      PP.drawIngredient(ctx, quest.id, x + 44, y + 25, 14);
+      text(ctx, quest.got ? 'BONUS QUEST DONE!' : 'BONUS QUEST (OPTIONAL)',
+        x + 72, y + 16, 14.5, quest.got ? '#1e7a46' : '#c2255c');
+      text(ctx, quest.got ? qIng.name + ' fetched!'
+        : 'Fetch a ' + qIng.name,
+        x + 72, y + 37, 18, INK);
+      pill(ctx, quest.got ? '✓ +500' : '★ +500', x + w - 52, y + 25, 16,
+        quest.got ? '#1e9e57' : '#c2255c', '#ffffff');
+      y += 58;
     }
-    text(ctx, 'MAP ' + state.charted + '% CHARTED', x + w / 2, y + 14, 25, INK, 'center');
-    y += 34;
-    y += drawMinimap(ctx, state, x + 16, y, w - 32, total >= 5 ? 126 : 168) + 8;
-    text(ctx, 'aisles you walk fill in · red = still to find', x + w / 2, y + 6, 14.5, '#9a5b13', 'center', 700);
-    y += 28;
+    // combo meter: multiplier, draining timer ring and banked bonus
+    var comboLive = state.comboUntil && now < state.comboUntil;
+    var comboFrac = comboLive
+      ? Math.max(0, Math.min(1, (state.comboUntil - now) / 12000)) : 0;
+    ctx.fillStyle = comboLive ? '#3d2408' : '#f3e7cf';
+    rr(ctx, x + 16, y, w - 32, 46, 12); ctx.fill();
+    ctx.strokeStyle = comboLive ? '#f59e0b' : '#c9a86a';
+    ctx.lineWidth = comboLive ? 3 : 2; ctx.stroke();
+    text(ctx, 'COMBO', x + 32, y + 15, 14.5, comboLive ? '#ffd60a' : '#9a5b13');
+    text(ctx, comboLive ? '×' + state.comboMult : '×1', x + 32, y + 35, 21,
+      comboLive ? '#ffffff' : '#b09a72');
+    // chain pips: two quick pickups light ×2, three light ×3
+    for (var pip = 0; pip < 3; pip++) {
+      ctx.fillStyle = comboLive && pip < state.comboMult ? '#ffb703' : 'rgba(160,130,80,0.35)';
+      ctx.beginPath(); ctx.arc(x + 96 + pip * 22, y + 16, 7, 0, 7); ctx.fill();
+    }
+    text(ctx, comboLive ? 'next pickup fast!  +' + state.comboBonus
+      : 'quick pickups build ×2 / ×3',
+      x + 88, y + 36, 14.5, comboLive ? '#ffe9b8' : '#9a5b13', 'left', 700);
+    // timer ring draining over the combo window
+    var ringX = x + w - 44, ringY = y + 23;
+    ctx.strokeStyle = comboLive ? 'rgba(255,255,255,0.3)' : 'rgba(160,130,80,0.35)';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(ringX, ringY, 14, 0, 7); ctx.stroke();
+    if (comboLive) {
+      ctx.strokeStyle = comboFrac > 0.35 ? '#ffb703' : '#e63946';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(ringX, ringY, 14, -Math.PI / 2, -Math.PI / 2 + comboFrac * Math.PI * 2);
+      ctx.stroke();
+      text(ctx, String(Math.ceil((state.comboUntil - now) / 1000)), ringX, ringY + 1,
+        15, '#ffffff', 'center');
+    }
+    y += 54;
     var level = state.layout.level;
-    text(ctx, 'PAR  ' + formatTime(level.parTime) + '  ·  ' + level.parMoves + ' moves',
-      x + w / 2, y + 8, 17, '#7c4a21', 'center');
-    y += 34;
+    var par = PP.parFor(level, PP.modeById(state.mode));
+    text(ctx, 'MAP ' + state.charted + '% CHARTED', x + 20, y + 13, 18, INK);
+    text(ctx, 'PAR ' + formatTime(par.parTime) + ' · ' + par.parMoves,
+      x + w - 20, y + 13, 15, '#7c4a21', 'right');
+    y += 26;
+    // minimap takes whatever panel height is left above the buttons
+    var buttonsY = v.mazeY + v.mazeH - 38;
+    drawMinimap(ctx, state, x + 16, y, w - 32, Math.max(70, buttonsY - y - 16));
     // clickable buttons, registered for input.js
     var buttons = [
       ['pause', state.screen === 'pause' ? 'RESUME' : 'PAUSE'],
@@ -1666,18 +1821,18 @@
     buttons.forEach(function (b, i) {
       var bw = (w - 32 - 16) / 3;
       var bx = x + 16 + i * (bw + 8);
-      ctx.fillStyle = '#ffe9b8'; rr(ctx, bx, y, bw, 40, 10); ctx.fill();
+      ctx.fillStyle = '#ffe9b8'; rr(ctx, bx, buttonsY, bw, 38, 10); ctx.fill();
       ctx.strokeStyle = '#b5651d'; ctx.lineWidth = 2; ctx.stroke();
-      text(ctx, b[1], bx + bw / 2, y + 21, 14.5, INK, 'center');
-      PP.buttons.push({ id: b[0], x: bx, y: y, w: bw, h: 40 });
+      text(ctx, b[1], bx + bw / 2, buttonsY + 20, 14.5, INK, 'center');
+      PP.buttons.push({ id: b[0], x: bx, y: buttonsY, w: bw, h: 38 });
     });
   }
 
   function drawBottomBar(ctx, state) {
     ctx.fillStyle = 'rgba(61,36,8,0.92)';
     rr(ctx, 14, 756, 1252, 36, 12); ctx.fill();
-    text(ctx, 'Move: Arrows / WASD or click a tile   ·   Collect the whole list, then reach the GATE   ·   R restart · P pause · M mute',
-      640, 775, 17.5, '#ffe9b8', 'center', 700);
+    text(ctx, 'Move: Arrows / WASD or click a tile   ·   Collect the list, chase COMBO ×3 + the ★ quest, then reach the GATE   ·   R restart · P pause · M mute',
+      640, 775, 16.5, '#ffe9b8', 'center', 700);
   }
 
   function overlayPanel(ctx, w, h) {
@@ -1708,9 +1863,9 @@
       ctx.moveTo(ax, p.y + 18); ctx.lineTo(ax + (p.w - 48) / 10, p.y + 18);
       ctx.lineTo(ax + (p.w - 48) / 20, p.y + 52); ctx.closePath(); ctx.fill();
     }
-    text(ctx, 'PASAR PAGI', cx, p.y + 108, 74, '#c0392b', 'center');
-    text(ctx, 'BASKET RUN — a morning-market maze', cx, p.y + 152, 27, INK, 'center');
-    text(ctx, 'The stalls are up, the sun is out, and breakfast is missing.', cx, p.y + 188, 20, '#7c4a21', 'center', 700);
+    text(ctx, 'PASAR PAGI', cx, p.y + 100, 66, '#c0392b', 'center');
+    text(ctx, 'BASKET RUN — a morning-market maze', cx, p.y + 140, 26, INK, 'center');
+    text(ctx, 'The stalls are up, the sun is out, and breakfast is missing.', cx, p.y + 170, 19, '#7c4a21', 'center', 700);
     var steps = [
       ['1', 'EXPLORE', 'walk the aisles;\nyour map fills in'],
       ['2', 'COLLECT', 'tick off every\ningredient on the list'],
@@ -1718,25 +1873,47 @@
     ];
     steps.forEach(function (s, i) {
       var sx = cx - 264 + i * 264;
-      ctx.fillStyle = '#ffffff'; rr(ctx, sx - 118, p.y + 222, 236, 128, 16); ctx.fill();
+      ctx.fillStyle = '#ffffff'; rr(ctx, sx - 118, p.y + 192, 236, 108, 16); ctx.fill();
       ctx.strokeStyle = '#d9b380'; ctx.lineWidth = 2.5; ctx.stroke();
       ctx.fillStyle = ['#4361ee', '#e63946', '#1e9e57'][i];
-      ctx.beginPath(); ctx.arc(sx, p.y + 254, 21, 0, 7); ctx.fill();
-      text(ctx, s[0], sx, p.y + 255, 24, '#ffffff', 'center');
-      text(ctx, s[1], sx, p.y + 292, 23, INK, 'center');
+      ctx.beginPath(); ctx.arc(sx, p.y + 218, 19, 0, 7); ctx.fill();
+      text(ctx, s[0], sx, p.y + 219, 22, '#ffffff', 'center');
+      text(ctx, s[1], sx, p.y + 250, 22, INK, 'center');
       s[2].split('\n').forEach(function (line, j) {
-        text(ctx, line, sx, p.y + 318 + j * 21, 16.5, '#7c4a21', 'center', 700);
+        text(ctx, line, sx, p.y + 272 + j * 19, 16, '#7c4a21', 'center', 700);
       });
     });
-    PP.drawIngredient(ctx, 'chili', cx - 190, p.y + 392, 20);
-    PP.drawIngredient(ctx, 'coconut', cx - 132, p.y + 392, 20);
-    PP.drawIngredient(ctx, 'banana', cx - 74, p.y + 392, 20);
-    text(ctx, 'cabai · kelapa · pisang …', cx + 82, p.y + 392, 19, '#9a5b13', 'center', 700);
-    drawCatShape(ctx, cx + 262, p.y + 398, 24, -1, true, now);
-    text(ctx, 'Mimi the market cat follows you — she knows every aisle.', cx, p.y + 434, 17.5, '#b45309', 'center', 700);
-    text(ctx, 'Arrows / WASD or click to walk · R restart · P pause · M mute', cx, p.y + 462, 18, INK, 'center', 700);
-    text(ctx, 'Mind the spilled chili (+3s) — alley keys & cart levers await.', cx, p.y + 490, 17, '#7c4a21', 'center', 700);
-    bigButton(ctx, 'start', cx, p.y + 528, 330, 'START SHOPPING  ▶');
+    // difficulty picker: three tappable mode cards (or keys 1 / 2 / 3)
+    text(ctx, 'CHOOSE YOUR MORNING', cx, p.y + 326, 19, '#9a5b13', 'center');
+    var modeColors = ['#1e9e57', '#b5651d', '#c0392b'];
+    PP.MODES.forEach(function (m, i) {
+      var sx = cx - 264 + i * 264;
+      var selected = state.mode === m.id;
+      ctx.fillStyle = selected ? '#fff3c4' : '#ffffff';
+      rr(ctx, sx - 118, p.y + 342, 236, 104, 16); ctx.fill();
+      ctx.strokeStyle = selected ? modeColors[i] : '#d9b380';
+      ctx.lineWidth = selected ? 4.5 : 2.5; ctx.stroke();
+      text(ctx, m.name, sx, p.y + 364, m.name.length > 10 ? 21 : 24, modeColors[i], 'center');
+      pill(ctx, m.sub, sx, p.y + 390, 14, modeColors[i], '#ffffff');
+      m.blurb.forEach(function (line, j) {
+        text(ctx, line, sx, p.y + 414 + j * 19, 14.5, '#7c4a21', 'center', 700);
+      });
+      if (selected) {
+        pill(ctx, '✓ SELECTED', sx, p.y + 342, 14, modeColors[i], '#ffffff');
+      }
+      PP.buttons.push({ id: 'mode-' + m.id, x: sx - 118, y: p.y + 342, w: 236, h: 104 });
+    });
+    PP.drawIngredient(ctx, 'chili', cx - 368, p.y + 472, 15);
+    PP.drawIngredient(ctx, 'coconut', cx - 330, p.y + 472, 15);
+    PP.drawIngredient(ctx, 'banana', cx - 292, p.y + 472, 15);
+    text(ctx, 'cabai · kelapa · pisang …  ·  COMBO ×2/×3 for quick pickups  ·  ★ quest treat +500',
+      cx + 78, p.y + 472, 16.5, '#9a5b13', 'center', 700);
+    drawCatShape(ctx, cx + 356, p.y + 508, 21, -1, true, now);
+    text(ctx, 'Mimi the market cat follows you — pause and she sniffs out the next ingredient.',
+      cx, p.y + 502, 16.5, '#b45309', 'center', 700);
+    text(ctx, 'Arrows / WASD or click to walk · 1/2/3 mode · R restart · P pause · M mute',
+      cx, p.y + 526, 16.5, INK, 'center', 700);
+    bigButton(ctx, 'start', cx, p.y + 562, 330, 'START SHOPPING  ▶');
   }
 
   function drawStars(ctx, cx, cy, stars, size) {
@@ -1779,9 +1956,19 @@
       text(ctx, s[0], sx, sy + 24, 16, '#9a5b13', 'center');
       text(ctx, s[1], sx, sy + 56, 34, INK, 'center');
     });
+    // bonus breakdown: combo chain, vendor quest and the mode multiplier
+    var winMode = PP.modeById(state.mode);
+    var bonusBits = [];
+    if (state.comboBonus) bonusBits.push('COMBO ×' + state.bestCombo + ' +' + state.comboBonus);
+    if (state.questBonus) bonusBits.push('QUEST +' + state.questBonus);
+    if (winMode.scoreMul > 1) bonusBits.push(winMode.name + ' SCORE ×' + winMode.scoreMul);
+    if (bonusBits.length) {
+      pill(ctx, '★ ' + bonusBits.join('   ·   ') + ' ★', cx, p.y + 442, 17,
+        '#c2255c', '#ffffff');
+    }
     if (final) {
       text(ctx, 'TOTAL SCORE  ' + state.totalScore + '   ·   STARS  ' + state.totalStars + ' / 12',
-        cx, p.y + 448, 23, INK, 'center');
+        cx, p.y + 472, 22, INK, 'center');
       bigButton(ctx, 'again', cx - 170, p.y + 502, 300, 'PLAY AGAIN');
       bigButton(ctx, 'replay', cx + 170, p.y + 502, 300, 'REPLAY LEVEL', '#4361ee');
     } else {
@@ -1801,9 +1988,8 @@
     bigButton(ctx, 'restart', cx, p.y + 312, 300, 'RESTART LEVEL', '#e63946');
   }
 
-  // Morning light over the whole frame: a warm glow at the sun, a few soft
-  // rays fanning down across the market and a whisper of vignette at the
-  // corners. Alphas stay tiny — the board must stay bright daylight.
+  // Morning light: warm sun glow, soft rays, whisper of vignette.
+  // Alphas stay tiny — the board must stay bright daylight.
   function drawMorningLight(ctx, state, now) {
     var level = state.layout.level;
     var sunX = 90 + level.sun * 1060, sunY = 62 - level.sun * 34;

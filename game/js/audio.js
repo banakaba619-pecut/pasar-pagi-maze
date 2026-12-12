@@ -82,6 +82,21 @@
       noiseBurst(0.6, 0.05, 0.2);
     },
     click: function () { tone(740, 0.07, 'sine', 0.12); },
+    combo: function (mult) {
+      var base = 880 + mult * 160;
+      [0, 1, 2].forEach(function (i) {
+        tone(base * (1 + i * 0.25), 0.14, 'triangle', 0.16, null, i * 0.06);
+      });
+    },
+    quest: function () {
+      [783.99, 1046.5, 1318.5, 1567.98].forEach(function (f, i) {
+        tone(f, 0.22, 'triangle', 0.18, null, i * 0.09);
+      });
+    },
+    meow: function () {
+      tone(760, 0.16, 'sine', 0.1, 980);
+      tone(980, 0.22, 'sine', 0.09, 620, 0.15);
+    },
     startAmbience: function () {
       if (!ensureContext() || musicTimer) return;
       musicTimer = setInterval(function () {

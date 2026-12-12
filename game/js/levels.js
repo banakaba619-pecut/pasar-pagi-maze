@@ -18,12 +18,10 @@
     coffee:  { name: 'Coffee',  local: 'Kopi',    color: '#6f4518', dark: '#40260a' }
   };
 
-  // Four mornings: bigger market, longer list, then tools — and wrong turns
-  // cost from the very first morning (two chili spills in level 1).
-  // braid opens loops, stalls walls corridor cells back in as extra market
-  // stalls (see densifyStalls) so every board reads as a dense maze, and
-  // parTime/parMoves set the 3-star bar at roughly 1.9x the optimal tour.
-  // Seeds make every run reproducible.
+  // Four mornings: bigger market, longer list, then tools; wrong turns
+  // cost from level 1 (two chili spills). braid opens loops, stalls walls
+  // corridor cells back in (densifyStalls) for a dense maze; pars set the
+  // 3-star bar at ~1.9x the optimal tour. Seeds = reproducible.
   PP.LEVELS = [
     {
       title: 'First Light', local: 'Pagi Pertama', seed: 12071,
@@ -55,18 +53,44 @@
     }
   ];
 
+  // Three ways to shop (title screen): Santai easy stroll (loose par),
+  // Pasar Pagi standard, Morning Rush tight par + more spills + no hint
+  // arrow (Mimi's nose only) for double score.
+  PP.MODES = [
+    { id: 'santai', name: 'SANTAI', sub: 'EASY', parMul: 1.5, extraSpills: 0,
+      hint: true, scoreMul: 1, blurb: ['Loose par · hint arrow on', 'A relaxed first shop'] },
+    { id: 'pasar', name: 'PASAR PAGI', sub: 'NORMAL', parMul: 1, extraSpills: 0,
+      hint: true, scoreMul: 1, blurb: ['Standard par · hint arrow on', 'The classic morning run'] },
+    { id: 'rush', name: 'MORNING RUSH', sub: 'HARD · SCORE ×2', parMul: 0.65,
+      extraSpills: 2, hint: false, scoreMul: 2,
+      blurb: ['Tight par · more chili spills', 'No hint arrow — trust Mimi!'] }
+  ];
+  PP.modeById = function (id) {
+    return PP.MODES.filter(function (m) { return m.id === id; })[0] || PP.MODES[1];
+  };
+  // The par a mode actually races against, shown in the HUD bars and panel.
+  PP.parFor = function (level, mode) {
+    var mul = mode ? mode.parMul : 1;
+    return { parTime: Math.round(level.parTime * mul),
+             parMoves: Math.round(level.parMoves * mul) };
+  };
+
   // Star bar: beat both pars for 3, stay within 160% for 2, finishing earns 1.
-  PP.starsFor = function (level, seconds, moves) {
-    if (seconds <= level.parTime && moves <= level.parMoves) return 3;
-    if (seconds <= level.parTime * 1.6 && moves <= level.parMoves * 1.6) return 2;
+  PP.starsFor = function (level, seconds, moves, mode) {
+    var par = PP.parFor(level, mode);
+    if (seconds <= par.parTime && moves <= par.parMoves) return 3;
+    if (seconds <= par.parTime * 1.6 && moves <= par.parMoves * 1.6) return 2;
     return 1;
   };
 
-  // Score rewards a full basket, a charted map and a run under par.
-  PP.scoreFor = function (level, seconds, moves, chartedPct) {
+  // Score rewards a full basket, a charted map and a run under par; combo
+  // and quest bonuses ride on top, then the mode multiplier applies.
+  PP.scoreFor = function (level, seconds, moves, chartedPct, mode, bonus) {
+    var par = PP.parFor(level, mode);
     var base = level.items.length * 250 + 500;
-    var speed = Math.max(0, Math.round((level.parTime - seconds) * 4));
-    var tidy = Math.max(0, Math.round((level.parMoves - moves) * 2));
-    return base + speed + tidy + Math.round(chartedPct * 2);
+    var speed = Math.max(0, Math.round((par.parTime - seconds) * 4));
+    var tidy = Math.max(0, Math.round((par.parMoves - moves) * 2));
+    var total = base + speed + tidy + Math.round(chartedPct * 2) + (bonus || 0);
+    return Math.round(total * (mode ? mode.scoreMul : 1));
   };
 })();

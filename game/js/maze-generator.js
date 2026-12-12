@@ -23,10 +23,9 @@
   function key(x, y) { return x + ',' + y; }
   PP.cellKey = key;
 
-  // Recursive-backtracker aisles between stall blocks, then braid loops so a
-  // wrong turn is a detour, not always a dead end. The braid is deliberately
-  // generous: densifyStalls then walls corridor cells back in, so stalls end
-  // up inside the long straight aisles instead of only between them.
+  // Recursive-backtracker aisles, then braid loops so a wrong turn is a
+  // detour, not always a dead end. The braid is generous: densifyStalls
+  // walls corridor cells back in, putting stalls inside long aisles.
   function carveAisles(cols, rows, braid, rand) {
     var wall = [];
     for (var y = 0; y < rows; y++) { wall.push(new Array(cols).fill(true)); }
@@ -81,13 +80,9 @@
     return reached === floorTotal;
   }
 
-  // Densify the maze: drop extra stall blocks into the aisles themselves.
-  // Candidates are scored for breaking up long straight corridors (a stall
-  // in a horizontal run beats one in a corner), and a candidate is only
-  // accepted if every remaining aisle cell stays reachable — so the market
-  // gets visibly denser without ever sealing off a route. Dead-end tips are
-  // only pruned once no corridor cell can be walled, and the cells around
-  // the start and the gate are never touched.
+  // Densify: drop extra stalls into the aisles. Candidates score for
+  // breaking long corridors and are accepted only if every aisle cell
+  // stays reachable — denser, never sealed. Start/gate cells untouched.
   function densifyStalls(wall, cols, rows, count, rand, start, gate) {
     function protectedCell(x, y) {
       return Math.abs(x - start[0]) + Math.abs(y - start[1]) <= 1 ||
@@ -206,9 +201,8 @@
     return n;
   }
 
-  // Spread picks far apart: each next spot maximises its distance to the rest,
-  // and no pick may sit within 4 tiles of anything already placed (start,
-  // gate, earlier ingredients, key, lever) — nothing trivially adjacent.
+  // Spread picks far apart; nothing within 4 tiles of anything placed
+  // (start, gate, ingredients, key, lever) — nothing trivially adjacent.
   function spreadPicks(cells, distFromStart, count, taken, rand) {
     var picks = [];
     var avoid = Object.keys(taken).map(function (k) {
@@ -244,15 +238,15 @@
   }
 
   // Build one level layout, retrying seeds until the solvability proof passes.
-  PP.buildLevel = function (level, levelIndex) {
+  PP.buildLevel = function (level, levelIndex, mode) {
     for (var attempt = 0; attempt < 60; attempt++) {
-      var layout = tryBuild(level, levelIndex, attempt);
+      var layout = tryBuild(level, levelIndex, attempt, mode);
       if (layout && PP.validateLayout(layout)) return layout;
     }
     throw new Error('No solvable layout for level ' + (levelIndex + 1));
   };
 
-  function tryBuild(level, levelIndex, attempt) {
+  function tryBuild(level, levelIndex, attempt, mode) {
     var rand = mulberry32(level.seed + attempt * 7919);
     var cols = level.cols, rows = level.rows;
     var wall = carveAisles(cols, rows, level.braid, rand);
@@ -272,8 +266,8 @@
       return { id: id, x: spots[i][0], y: spots[i][1], got: false };
     });
 
-    // Alley key + shortcut door: the door is a stall wall between two aisles,
-    // so it only ever shortens a route; the key waits somewhere worth visiting.
+    // Alley key + shortcut door (a stall wall between two aisles, so it
+    // only ever shortens a route).
     var keyCell = null, door = null;
     if (level.key) {
       var keySpots = spreadPicks(cells, dist, 1, taken, rand);
@@ -296,8 +290,8 @@
       door = { x: chosen.x, y: chosen.y, open: false };
     }
 
-    // Cart lever + two cart arrangements. Carts sit on junctions (loops), and
-    // validateLayout proves both arrangements keep every target reachable.
+    // Cart lever + two arrangements on junctions; validateLayout proves
+    // both keep every target reachable.
     var lever = null, cartSets = [[], []];
     if (level.lever) {
       var leverSpots = spreadPicks(cells, dist, 1, taken, rand);
@@ -307,9 +301,8 @@
         return !taken[key(c[0], c[1])] && degree(wall, cols, rows, c[0], c[1]) >= 3 &&
                dist[key(c[0], c[1])] >= 8;
       });
-      // In the denser maze a cart on the wrong junction can seal a whole
-      // branch, so each cart is only accepted if every target stays
-      // reachable with its whole arrangement in place (shortcut shut).
+      // A cart on the wrong junction can seal a branch, so each is only
+      // accepted if every target stays reachable (shortcut shut).
       var targets = items.map(function (it) { return [it.x, it.y]; });
       if (keyCell) targets.push([keyCell.x, keyCell.y]);
       targets.push([lever.x, lever.y], gate);
@@ -340,23 +333,63 @@
       if (cartSets[0].length < level.carts || cartSets[1].length < level.carts) return null;
     }
 
-    // Spilled-chili puddles: a wrong turn you can see, costing +3 seconds.
+    // Spilled-chili puddles (+3s). Morning Rush spills two more; placed
+    // last-but-one so layouts match across modes apart from puddles.
     var spills = [];
-    if (level.spills) {
+    var spillCount = level.spills + (mode ? mode.extraSpills : 0);
+    if (spillCount) {
       var spillPool = cells.filter(function (c) {
         return !taken[key(c[0], c[1])] && dist[key(c[0], c[1])] >= 5;
       });
-      for (var p = 0; p < level.spills && spillPool.length; p++) {
+      for (var p = 0; p < spillCount && spillPool.length; p++) {
         var at = spillPool.splice(Math.floor(rand() * spillPool.length), 1)[0];
         spills.push({ x: at[0], y: at[1], hit: false });
         taken[key(at[0], at[1])] = true;
       }
     }
 
+    // Vendor bonus quest: one extra treat (mango unless listed) off the
+    // direct route. Optional +500 detour-versus-par call; placed last on
+    // a cell reachable in both cart arrangements, proof-checked below.
+    var questPool = ['mango', 'coffee', 'lime', 'egg', 'tomato', 'fish',
+      'rice', 'banana', 'coconut', 'chili'];
+    var questId = questPool.filter(function (id) {
+      return level.items.indexOf(id) < 0;
+    })[0];
+    var reachBoth = [0, 1].map(function (s) {
+      var blocked = {};
+      cartSets[s].forEach(function (c) { blocked[key(c.x, c.y)] = true; });
+      return distances(wall, cols, rows, start[0], start[1], blocked);
+    });
+    var questCells = cells.filter(function (c) {
+      return !taken[key(c[0], c[1])] && dist[key(c[0], c[1])] >= 6 &&
+        reachBoth[0][key(c[0], c[1])] !== undefined &&
+        reachBoth[1][key(c[0], c[1])] !== undefined;
+    });
+    if (!questCells.length) return null;
+    var questBest = null, questScore = -1;
+    questCells.forEach(function (c) {
+      var nearest = Infinity;
+      items.forEach(function (it) {
+        nearest = Math.min(nearest, Math.abs(it.x - c[0]) + Math.abs(it.y - c[1]));
+      });
+      nearest = Math.min(nearest,
+        Math.abs(gate[0] - c[0]) + Math.abs(gate[1] - c[1]),
+        Math.abs(start[0] - c[0]) + Math.abs(start[1] - c[1]));
+      // keep the treat clear of the tools, so its label never sits on theirs
+      [keyCell, lever, door].forEach(function (tool) {
+        if (tool) nearest = Math.min(nearest,
+          Math.abs(tool.x - c[0]) + Math.abs(tool.y - c[1]));
+      });
+      var score = Math.min(nearest, 9) * 2 + dist[key(c[0], c[1])] * 0.35 + rand() * 5;
+      if (score > questScore) { questScore = score; questBest = c; }
+    });
+    var quest = { id: questId, x: questBest[0], y: questBest[1], got: false, bonus: 500 };
+
     return {
       level: level, index: levelIndex, cols: cols, rows: rows, wall: wall,
       start: start, gate: gate, items: items, keyCell: keyCell, door: door,
-      lever: lever, cartSets: cartSets, spills: spills,
+      lever: lever, cartSets: cartSets, spills: spills, quest: quest,
       floorCount: cells.length + (door ? 1 : 0)
     };
   }
@@ -365,6 +398,7 @@
   // start can still reach every ingredient, the key, the lever and the gate.
   PP.validateLayout = function (layout) {
     var targets = layout.items.map(function (it) { return [it.x, it.y]; });
+    if (layout.quest) targets.push([layout.quest.x, layout.quest.y]);
     if (layout.keyCell) targets.push([layout.keyCell.x, layout.keyCell.y]);
     if (layout.lever) targets.push([layout.lever.x, layout.lever.y]);
     targets.push(layout.gate);

@@ -25,7 +25,10 @@
         game.setHeldDir(heldDir());
         return;
       }
-      if (ev.code === 'Enter' || ev.code === 'Space') { ev.preventDefault(); game.confirm(); }
+      if (ev.code === 'Digit1' || ev.code === 'Digit2' || ev.code === 'Digit3') {
+        game.setModeByIndex(Number(ev.code.slice(-1)) - 1);
+      }
+      else if (ev.code === 'Enter' || ev.code === 'Space') { ev.preventDefault(); game.confirm(); }
       else if (ev.code === 'KeyR') game.restart();
       else if (ev.code === 'KeyM') game.toggleMute();
       else if (ev.code === 'KeyP' || ev.code === 'Escape') game.togglePause();

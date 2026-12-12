@@ -9,9 +9,8 @@
   var state = {
     screen: 'title', levelIdx: 0, layout: null,
     player: { x: 1, y: 1, px: 1, py: 1, dir: [1, 0], moving: false },
-    // Mimi, the market cat: trails about a tile behind the shopper along
-    // her actual path (never through a stall), sits when she stops.
-    // Purely a companion — no collision, no rules attached.
+    // Mimi, the market cat: trails a tile behind along the shopper's
+    // actual path, sits when she stops. No collision.
     cat: { px: 1.55, py: 1.3, dir: 1, sitting: true, moving: false },
     catTrail: [],
     time: 0, moves: 0, charted: 0, explored: {}, trail: {},
@@ -19,9 +18,18 @@
     path: [], heldDir: null, stepFrom: null, stepTo: null, stepT: 0,
     message: '', msgUntil: 0, particles: [],
     totalScore: 0, totalStars: 0, lastScore: 0, lastStars: 0,
-    leverCooldown: 0, slowUntil: 0, started: false
+    leverCooldown: 0, slowUntil: 0, started: false,
+    // Difficulty mode (title screen), combo chain, vendor quest bonus and
+    // Mimi's sniff hint — the four systems layered over the core maze.
+    mode: 'pasar',
+    comboCount: 0, comboMult: 1, comboUntil: 0, comboBonus: 0, bestCombo: 1,
+    questBonus: 0,
+    sniffUntil: 0, nextSniffAt: 0, sniffTarget: null
   };
   var STEP_MS = 118;
+  var COMBO_WINDOW = 12000; // ms between pickups to keep the chain alive
+
+  function mode() { return PP.modeById(state.mode); }
 
   function say(msg, ms) {
     state.message = msg;
@@ -85,9 +93,8 @@
     return [geo.ox + (x + 0.5) * geo.tile, geo.oy + (y + 0.5) * geo.tile];
   }
 
-  // Where Mimi wants to be: 1.3 tiles behind the shopper, measured back
-  // along the path she actually walked, so the cat rounds corners through
-  // aisles instead of cutting through stalls.
+  // Mimi's spot: 1.3 tiles behind, measured along the walked path, so
+  // she rounds corners through aisles instead of cutting through stalls.
   function catTarget() {
     var pts = state.catTrail.concat([[state.player.px, state.player.py]]);
     var remaining = 1.3;
@@ -116,6 +123,10 @@
 
   function updateCat(dt) {
     var p = state.player, cat = state.cat;
+    if (state.screen === 'play' && performance.now() < state.sniffUntil) {
+      cat.sitting = true; cat.moving = false; // nose up, pointing the way
+      return;
+    }
     var last = state.catTrail[state.catTrail.length - 1];
     if (!last || Math.hypot(p.px - last[0], p.py - last[1]) > 0.12) {
       state.catTrail.push([p.px, p.py]);
@@ -141,7 +152,7 @@
 
   function loadLevel(idx, keepTotals) {
     state.levelIdx = idx;
-    state.layout = PP.buildLevel(PP.LEVELS[idx], idx);
+    state.layout = PP.buildLevel(PP.LEVELS[idx], idx, mode());
     var s = state.layout.start;
     state.player = { x: s[0], y: s[1], px: s[0], py: s[1], dir: [1, 0], moving: false };
     state.cat = { px: s[0] + 0.55, py: s[1] + 0.3, dir: 1, sitting: true, moving: false };
@@ -151,6 +162,10 @@
     state.hasKey = false; state.cartState = 0; state.gateOpen = false;
     state.path = []; state.stepFrom = null; state.stepTo = null;
     state.particles = []; state.started = false; state.leverCooldown = 0;
+    state.comboCount = 0; state.comboMult = 1; state.comboUntil = 0;
+    state.comboBonus = 0; state.bestCombo = 1; state.questBonus = 0;
+    state.sniffUntil = 0; state.sniffTarget = null;
+    state.nextSniffAt = performance.now() + 14000;
     if (!keepTotals) { state.totalScore = 0; state.totalStars = 0; }
     chartAround(s[0], s[1]);
     say('Level ' + (idx + 1) + ': ' + PP.LEVELS[idx].title + ' — fill the basket!', 3000);
@@ -167,9 +182,20 @@
     layout.items.forEach(function (it) {
       if (!it.got && it.x === x && it.y === y) {
         it.got = true;
+        // Combo chain: another ingredient inside the window raises the
+        // multiplier (×2, then ×3) and banks a bonus; dawdle and it resets.
+        var nowMs = performance.now();
+        state.comboCount = nowMs < state.comboUntil ? state.comboCount + 1 : 1;
+        state.comboMult = Math.min(3, state.comboCount);
+        state.bestCombo = Math.max(state.bestCombo, state.comboMult);
+        state.comboUntil = nowMs + COMBO_WINDOW;
+        var comboGain = (state.comboMult - 1) * 100;
+        state.comboBonus += comboGain;
         var c = tileCentre(x, y);
-        burst(c[0], c[1], ['#ffd60a', '#80ed99', '#ff8fa3', '#4cc9f0'], 26);
+        burst(c[0], c[1], ['#ffd60a', '#80ed99', '#ff8fa3', '#4cc9f0'],
+          26 + state.comboMult * 10);
         PP.Audio.pickup(collected());
+        if (state.comboMult > 1) PP.Audio.combo(state.comboMult);
         var left = layout.items.length - collected();
         if (left === 0) {
           state.gateOpen = true;
@@ -177,11 +203,25 @@
           burst(g[0], g[1], ['#2ecc71', '#ffd60a', '#ffffff'], 60);
           PP.Audio.gateOpen();
           say('Basket full — EXIT OPEN! Run to the GATE!', 4200);
+        } else if (state.comboMult > 1) {
+          say('COMBO ×' + state.comboMult + '! +' + comboGain + ' — ' +
+            PP.INGREDIENTS[it.id].name + ' in the basket, ' + left + ' to find.', 2600);
         } else {
           say(PP.INGREDIENTS[it.id].name + ' in the basket! ' + left + ' to find.', 2400);
         }
       }
     });
+    // Vendor bonus quest: optional detour, never gates the exit.
+    if (layout.quest && !layout.quest.got &&
+        layout.quest.x === x && layout.quest.y === y) {
+      layout.quest.got = true;
+      state.questBonus = layout.quest.bonus;
+      var qc = tileCentre(x, y);
+      burst(qc[0], qc[1], ['#ffb703', '#ef476f', '#ffffff', '#ffd60a'], 44);
+      PP.Audio.quest();
+      say('QUEST DONE! ' + PP.INGREDIENTS[layout.quest.id].name +
+        ' fetched — +' + layout.quest.bonus + ' bonus!', 3400);
+    }
     if (layout.keyCell && !layout.keyCell.got && layout.keyCell.x === x && layout.keyCell.y === y) {
       layout.keyCell.got = true;
       state.hasKey = true;
@@ -217,8 +257,9 @@
 
   function winLevel() {
     var level = state.layout.level;
-    state.lastStars = PP.starsFor(level, state.time, state.moves);
-    state.lastScore = PP.scoreFor(level, state.time, state.moves, state.charted);
+    state.lastStars = PP.starsFor(level, state.time, state.moves, mode());
+    state.lastScore = PP.scoreFor(level, state.time, state.moves, state.charted,
+      mode(), state.comboBonus + state.questBonus);
     state.totalScore += state.lastScore;
     state.totalStars += state.lastStars;
     state.screen = 'win';
@@ -262,10 +303,54 @@
     onEnterCell(p.x, p.y);
   }
 
+  function nearestMissing() {
+    var best = null, bestDist = Infinity;
+    state.layout.items.forEach(function (it) {
+      if (it.got) return;
+      var d = Math.abs(it.x - state.player.x) + Math.abs(it.y - state.player.y);
+      if (d < bestDist) { bestDist = d; best = it; }
+    });
+    return best;
+  }
+
+  // Mimi's sniff hint: pause in an aisle and she sits, nose up, pointing
+  // at the nearest missing ingredient. In Rush she is your only guide.
+  function updateSniff(now) {
+    if (state.screen !== 'play' || !state.started) return;
+    if (now < state.sniffUntil) {
+      state.cat.sitting = true;
+      state.cat.moving = false;
+      var target = nearestMissing();
+      state.sniffTarget = target;
+      if (target && Math.abs(target.x - state.cat.px) > 0.2) {
+        state.cat.dir = target.x > state.cat.px ? 1 : -1;
+      }
+      return;
+    }
+    state.sniffTarget = null;
+    var idle = !state.stepTo && !state.path.length && !state.heldDir;
+    if (idle && nearestMissing() && now >= state.nextSniffAt) {
+      state.sniffUntil = now + 3400;
+      state.nextSniffAt = now + 20000;
+      PP.Audio.meow();
+    }
+  }
+
   var lastNow = performance.now();
   function frame(now) {
     var dt = Math.min(0.05, (now - lastNow) / 1000);
     lastNow = now;
+    if (state.screen !== 'play') {
+      // pause/title/win freeze the combo and sniff clocks with the game
+      if (state.comboUntil) state.comboUntil += dt * 1000;
+      if (state.sniffUntil) state.sniffUntil += dt * 1000;
+      state.nextSniffAt += dt * 1000;
+    } else {
+      if (state.comboUntil && now >= state.comboUntil) {
+        state.comboCount = 0; state.comboMult = 1; state.comboUntil = 0;
+      }
+      updateSniff(now);
+    }
     if (state.screen === 'play') {
       if (state.started) state.time += dt;
       var p = state.player;
@@ -301,6 +386,16 @@
   }
 
   var game = {
+    setMode: function (id) {
+      if (state.screen !== 'title' || state.mode === id) return;
+      state.mode = PP.modeById(id).id;
+      loadLevel(state.levelIdx, false); // rebuild: rush spills more chili
+      state.screen = 'title';
+      PP.Audio.click();
+    },
+    setModeByIndex: function (i) {
+      if (PP.MODES[i]) game.setMode(PP.MODES[i].id);
+    },
     setHeldDir: function (dir) {
       state.heldDir = dir;
       if (dir) state.path = [];
@@ -325,7 +420,8 @@
     },
     pressButton: function (id) {
       PP.Audio.unlock(); PP.Audio.startAmbience(); PP.Audio.click();
-      if (id === 'start') state.screen = 'play';
+      if (id.indexOf('mode-') === 0) game.setMode(id.slice(5));
+      else if (id === 'start') state.screen = 'play';
       else if (id === 'pause') game.togglePause();
       else if (id === 'resume') state.screen = 'play';
       else if (id === 'mute') game.toggleMute();
@@ -397,12 +493,9 @@
   function applyShotScenario(name) {
     if (name === 'title') { loadLevel(0, false); state.screen = 'title'; return; }
     if (name === 'cover') {
-      // Genuine mid-run for the cover: exactly 2 of 3 in the basket, map
-      // partly charted, heading for the last ingredient with Mimi trailing,
-      // and at least one unhit SPILL +3s puddle clear of every label.
-      // Every order and a few partial-walk lengths are really played, then
-      // scored for framing: charted near 58%, last item and gate in view
-      // but not crowded, shopper away from the board edges.
+      // Genuine mid-run cover: 2 of 3 in the basket, map partly charted,
+      // heading for the last ingredient, an unhit SPILL clear of labels.
+      // Every order/partial-walk is really played, then scored for framing.
       function playCover(order, steps) {
         loadLevel(0, false); state.screen = 'play';
         var items = state.layout.items;
@@ -445,13 +538,25 @@
           });
           var vendor = PP.vendorFor ? PP.vendorFor(layout) : null;
           var dVendor = vendor ? Math.hypot(vendor.x - p.x, vendor.y - p.y) : 99;
+          // the quest mango should read in frame too: visible, off the
+          // direct route, clear of the last ingredient and the gate labels
+          var quest = layout.quest;
+          var dQuest = quest ? Math.hypot(quest.x - p.x, quest.y - p.y) : 99;
+          // the hint arrow's name label floats ~2.4 tiles toward the last
+          // ingredient; keep the quest treat out from under it
+          var hdx = last.x - p.x, hdy = last.y - p.y, hLen = Math.hypot(hdx, hdy) || 1;
+          var labelX = p.x + hdx / hLen * 2.4, labelY = p.y + hdy / hLen * 2.4;
+          var questCrowd = quest ? Math.max(0, 4 - Math.hypot(quest.x - last.x, quest.y - last.y)) * 22 +
+            Math.max(0, 3.5 - Math.hypot(quest.x - layout.gate[0], quest.y - layout.gate[1])) * 14 +
+            Math.max(0, 2.4 - Math.hypot(quest.x - labelX, quest.y - labelY)) * 30 : 30;
           var score = Math.abs(state.charted - 58) + state.moves * 0.1 +
             Math.max(0, 5 - dLast) * 9 + Math.max(0, 5 - dGate) * 7 +
             Math.max(0, p.x - (layout.cols - 6)) * 10 +
             Math.max(0, p.y - (layout.rows - 4)) * 12 +
             Math.max(0, 4 - p.x) * 16 + Math.max(0, 3 - p.y) * 10 +
             hitSpills * 5 + nearSpill + (clearSpill ? 0 : 30) +
-            Math.max(0, 3 - dVendor) * 8;
+            Math.max(0, 3 - dVendor) * 8 +
+            Math.max(0, 3.8 - dQuest) * 14 + Math.max(0, dQuest - 9) * 2.5 + questCrowd;
           if (!best || score < best.score) {
             best = { order: order, steps: steps, score: score };
           }
@@ -459,8 +564,16 @@
       });
       var chosen = best || { order: [0, 1, 2], steps: 5 };
       var lastItem = playCover(chosen.order, chosen.steps);
+      // Back-to-back pickups: combo genuinely live at ×2. Mimi has caught
+      // the last scent and sits pointing at it, as when a player pauses.
       state.time = 47;
-      say('2 of 3 found — one more: ' + PP.INGREDIENTS[lastItem.id].name + '!', 60000);
+      state.sniffUntil = performance.now() + 60000;
+      state.sniffTarget = lastItem;
+      state.cat.sitting = true;
+      if (Math.abs(lastItem.x - state.cat.px) > 0.2) {
+        state.cat.dir = lastItem.x > state.cat.px ? 1 : -1;
+      }
+      say('COMBO ×2 — one more: ' + PP.INGREDIENTS[lastItem.id].name + '!', 60000);
       return;
     }
     if (name === 'tool') {
@@ -511,6 +624,8 @@
       loadLevel(1, false); state.screen = 'play';
       var items3 = state.layout.items;
       bestOrder.forEach(function (n) { walkPathTo(items3[n].x, items3[n].y); });
+      // detour for the vendor quest on the way out: +500 in the breakdown
+      if (state.layout.quest) walkPathTo(state.layout.quest.x, state.layout.quest.y);
       state.time = 88;
       walkPathTo(state.layout.gate[0], state.layout.gate[1]);
       if (state.screen !== 'win') { state.time = 88; winLevel(); }
@@ -531,11 +646,14 @@
   // Test hooks: headless checks drive the same rules a player uses.
   window.PasarPagi = {
     state: state, game: game, loadLevel: loadLevel, walkPathTo: walkPathTo,
-    validateAll: function () {
+    validateAll: function (modeId) {
+      var m = PP.modeById(modeId || state.mode);
       return PP.LEVELS.map(function (level, i) {
-        var layout = PP.buildLevel(level, i);
-        return { level: i + 1, solvable: PP.validateLayout(layout),
-                 items: layout.items.length, floor: layout.floorCount };
+        var layout = PP.buildLevel(level, i, m);
+        return { level: i + 1, mode: m.id, solvable: PP.validateLayout(layout),
+                 items: layout.items.length, floor: layout.floorCount,
+                 spills: layout.spills.length,
+                 quest: layout.quest ? layout.quest.id : null };
       });
     }
   };
