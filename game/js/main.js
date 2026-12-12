@@ -1,0 +1,433 @@
+// main.js — Pasar Pagi game state and rules: walk the aisles, fill the basket,
+// open the gate. Rendering, layout, sound and input live in their own files.
+(function () {
+  'use strict';
+  var PP = window.PP;
+  var canvas = document.getElementById('game');
+  var ctx = canvas.getContext('2d');
+
+  var state = {
+    screen: 'title', levelIdx: 0, layout: null,
+    player: { x: 1, y: 1, px: 1, py: 1, dir: [1, 0], moving: false },
+    time: 0, moves: 0, charted: 0, explored: {},
+    hasKey: false, cartState: 0, gateOpen: false,
+    path: [], heldDir: null, stepFrom: null, stepTo: null, stepT: 0,
+    message: '', msgUntil: 0, particles: [],
+    totalScore: 0, totalStars: 0, lastScore: 0, lastStars: 0,
+    leverCooldown: 0, slowUntil: 0, started: false
+  };
+  var STEP_MS = 118;
+
+  function say(msg, ms) {
+    state.message = msg;
+    state.msgUntil = performance.now() + (ms || 2600);
+  }
+
+  function blockedCells() {
+    var blocked = {};
+    state.layout.cartSets[state.cartState].forEach(function (c) {
+      blocked[c.x + ',' + c.y] = true;
+    });
+    if (state.layout.door && !state.layout.door.open) {
+      blocked[state.layout.door.x + ',' + state.layout.door.y] = true;
+    }
+    if (!state.gateOpen) {
+      blocked[state.layout.gate[0] + ',' + state.layout.gate[1]] = true;
+    }
+    return blocked;
+  }
+
+  function isWalkable(x, y) {
+    var layout = state.layout;
+    if (x < 0 || y < 0 || x >= layout.cols || y >= layout.rows) return false;
+    if (layout.door && layout.door.x === x && layout.door.y === y) return layout.door.open;
+    if (layout.wall[y][x]) return false;
+    var blocked = blockedCells();
+    if (blocked[x + ',' + y] && !(x === layout.gate[0] && y === layout.gate[1] && state.gateOpen)) {
+      // the shut gate and carts block; an open gate is the finish tile
+      if (x === layout.gate[0] && y === layout.gate[1]) return state.gateOpen;
+      return false;
+    }
+    return true;
+  }
+
+  // The map fills in around you: a radius of aisles charted as you walk.
+  function chartAround(x, y) {
+    var layout = state.layout, R = 2.0;
+    for (var cy = Math.max(0, y - 3); cy <= Math.min(layout.rows - 1, y + 3); cy++) {
+      for (var cx = Math.max(0, x - 3); cx <= Math.min(layout.cols - 1, x + 3); cx++) {
+        if (Math.hypot(cx - x, cy - y) <= R) state.explored[cx + ',' + cy] = true;
+      }
+    }
+    var seen = 0;
+    for (var k in state.explored) if (state.explored[k]) seen++;
+    state.charted = Math.round(100 * seen / (layout.cols * layout.rows));
+  }
+
+  function burst(cx, cy, colors, count, confetti) {
+    for (var i = 0; i < count; i++) {
+      var ang = Math.random() * Math.PI * 2, speed = 40 + Math.random() * 170;
+      state.particles.push({
+        x: cx, y: cy, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed - 90,
+        life: 0.9 + Math.random() * 0.7, size: confetti ? 5 + Math.random() * 5 : 2.5 + Math.random() * 3.5,
+        color: colors[i % colors.length], confetti: !!confetti, rot: Math.random() * 6
+      });
+    }
+  }
+
+  function tileCentre(x, y) {
+    var geo = PP.tileGeometry(state.layout);
+    return [geo.ox + (x + 0.5) * geo.tile, geo.oy + (y + 0.5) * geo.tile];
+  }
+
+  function loadLevel(idx, keepTotals) {
+    state.levelIdx = idx;
+    state.layout = PP.buildLevel(PP.LEVELS[idx], idx);
+    var s = state.layout.start;
+    state.player = { x: s[0], y: s[1], px: s[0], py: s[1], dir: [1, 0], moving: false };
+    state.time = 0; state.moves = 0; state.explored = {}; state.charted = 0;
+    state.hasKey = false; state.cartState = 0; state.gateOpen = false;
+    state.path = []; state.stepFrom = null; state.stepTo = null;
+    state.particles = []; state.started = false; state.leverCooldown = 0;
+    if (!keepTotals) { state.totalScore = 0; state.totalStars = 0; }
+    chartAround(s[0], s[1]);
+    say('Level ' + (idx + 1) + ': ' + PP.LEVELS[idx].title + ' — fill the basket!', 3000);
+  }
+
+  function collected() {
+    return state.layout.items.filter(function (i) { return i.got; }).length;
+  }
+
+  function onEnterCell(x, y) {
+    var layout = state.layout;
+    chartAround(x, y);
+    layout.items.forEach(function (it) {
+      if (!it.got && it.x === x && it.y === y) {
+        it.got = true;
+        var c = tileCentre(x, y);
+        burst(c[0], c[1], ['#ffd60a', '#80ed99', '#ff8fa3', '#4cc9f0'], 26);
+        PP.Audio.pickup(collected());
+        var left = layout.items.length - collected();
+        if (left === 0) {
+          state.gateOpen = true;
+          var g = tileCentre(layout.gate[0], layout.gate[1]);
+          burst(g[0], g[1], ['#2ecc71', '#ffd60a', '#ffffff'], 60);
+          PP.Audio.gateOpen();
+          say('Basket full — EXIT OPEN! Run to the GATE!', 4200);
+        } else {
+          say(PP.INGREDIENTS[it.id].name + ' in the basket! ' + left + ' to find.', 2400);
+        }
+      }
+    });
+    if (layout.keyCell && !layout.keyCell.got && layout.keyCell.x === x && layout.keyCell.y === y) {
+      layout.keyCell.got = true;
+      state.hasKey = true;
+      if (layout.door) layout.door.open = true;
+      var kc = tileCentre(x, y);
+      burst(kc[0], kc[1], ['#ffd60a', '#fff3b0'], 30);
+      PP.Audio.key(); PP.Audio.door();
+      say('Alley key! The SHORTCUT gate swings open.', 3400);
+    }
+    if (layout.lever && layout.lever.x === x && layout.lever.y === y &&
+        performance.now() > state.leverCooldown) {
+      var next = 1 - state.cartState;
+      var clash = layout.cartSets[next].some(function (c) { return c.x === x && c.y === y; });
+      if (!clash) {
+        state.cartState = next;
+        state.leverCooldown = performance.now() + 900;
+        state.path = [];
+        PP.Audio.lever();
+        say('Cart lever! The gerobak roll to the ' + (next ? 'east' : 'west') + ' aisles.', 3000);
+      }
+    }
+    layout.spills.forEach(function (sp) {
+      if (!sp.hit && sp.x === x && sp.y === y) {
+        sp.hit = true;
+        state.time += 3;
+        state.slowUntil = performance.now() + 1400;
+        PP.Audio.spill();
+        say('Spilled chili! +3s — mind the red puddles.', 2800);
+      }
+    });
+    if (state.gateOpen && x === layout.gate[0] && y === layout.gate[1]) winLevel();
+  }
+
+  function winLevel() {
+    var level = state.layout.level;
+    state.lastStars = PP.starsFor(level, state.time, state.moves);
+    state.lastScore = PP.scoreFor(level, state.time, state.moves, state.charted);
+    state.totalScore += state.lastScore;
+    state.totalStars += state.lastStars;
+    state.screen = 'win';
+    state.path = []; state.heldDir = null;
+    PP.Audio.win();
+    burst(PP.VIEW.W / 2, 240, ['#e63946', '#ffb703', '#2a9d8f', '#4361ee', '#ef476f'], 130, true);
+    burst(300, 200, ['#ffd60a', '#80ed99', '#4cc9f0'], 70, true);
+    burst(980, 200, ['#ff8fa3', '#ffb703', '#2a9d8f'], 70, true);
+  }
+
+  function tryStep(dir) {
+    var p = state.player;
+    p.dir = dir;
+    var nx = p.x + dir[0], ny = p.y + dir[1];
+    if (!isWalkable(nx, ny)) {
+      PP.Audio.bump();
+      var layout = state.layout;
+      if (nx === layout.gate[0] && ny === layout.gate[1] && !state.gateOpen) {
+        say('GATE locked — ' + (layout.items.length - collected()) + ' ingredients still to find!', 2400);
+      } else if (layout.door && nx === layout.door.x && ny === layout.door.y && !layout.door.open) {
+        say('Shortcut locked — find the golden KEY.', 2400);
+      }
+      state.path = [];
+      return false;
+    }
+    state.stepFrom = [p.x, p.y];
+    state.stepTo = [nx, ny];
+    state.stepT = 0;
+    p.moving = true;
+    state.started = true;
+    return true;
+  }
+
+  function finishStep() {
+    var p = state.player;
+    p.x = state.stepTo[0]; p.y = state.stepTo[1];
+    p.px = p.x; p.py = p.y; p.moving = false;
+    state.stepFrom = null; state.stepTo = null;
+    state.moves++;
+    PP.Audio.step();
+    onEnterCell(p.x, p.y);
+  }
+
+  var lastNow = performance.now();
+  function frame(now) {
+    var dt = Math.min(0.05, (now - lastNow) / 1000);
+    lastNow = now;
+    if (state.screen === 'play') {
+      if (state.started) state.time += dt;
+      var p = state.player;
+      if (state.stepTo) {
+        var stepMs = now < state.slowUntil ? STEP_MS * 1.9 : STEP_MS;
+        state.stepT += dt * 1000 / stepMs;
+        var t = Math.min(1, state.stepT);
+        var eased = t * t * (3 - 2 * t);
+        p.px = state.stepFrom[0] + (state.stepTo[0] - state.stepFrom[0]) * eased;
+        p.py = state.stepFrom[1] + (state.stepTo[1] - state.stepFrom[1]) * eased;
+        if (t >= 1) finishStep();
+      }
+      if (state.screen === 'play' && !state.stepTo) {
+        if (state.path.length) {
+          var next = state.path[0];
+          var dir = [Math.sign(next[0] - p.x), Math.sign(next[1] - p.y)];
+          if (tryStep(dir)) state.path.shift();
+        } else if (state.heldDir) {
+          tryStep(state.heldDir);
+        }
+      }
+    }
+    state.particles = state.particles.filter(function (pt) {
+      pt.life -= dt;
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+      pt.vy += (pt.confetti ? 130 : 260) * dt;
+      pt.rot += dt * 6;
+      return pt.life > 0;
+    });
+    PP.render(ctx, state, now);
+    requestAnimationFrame(frame);
+  }
+
+  var game = {
+    setHeldDir: function (dir) {
+      state.heldDir = dir;
+      if (dir) state.path = [];
+    },
+    confirm: function () {
+      PP.Audio.unlock(); PP.Audio.startAmbience();
+      if (state.screen === 'title') { state.screen = 'play'; PP.Audio.click(); }
+      else if (state.screen === 'win') game.pressButton(
+        state.levelIdx === PP.LEVELS.length - 1 ? 'again' : 'next');
+      else if (state.screen === 'pause') state.screen = 'play';
+    },
+    restart: function () {
+      if (state.screen === 'title') return;
+      loadLevel(state.levelIdx, true);
+      state.screen = 'play';
+      PP.Audio.click();
+    },
+    toggleMute: function () { PP.Audio.toggleMute(); },
+    togglePause: function () {
+      if (state.screen === 'play') state.screen = 'pause';
+      else if (state.screen === 'pause') state.screen = 'play';
+    },
+    pressButton: function (id) {
+      PP.Audio.unlock(); PP.Audio.startAmbience(); PP.Audio.click();
+      if (id === 'start') state.screen = 'play';
+      else if (id === 'pause') game.togglePause();
+      else if (id === 'resume') state.screen = 'play';
+      else if (id === 'mute') game.toggleMute();
+      else if (id === 'restart') game.restart();
+      else if (id === 'next') { loadLevel(state.levelIdx + 1, true); state.screen = 'play'; }
+      else if (id === 'replay') { loadLevel(state.levelIdx, true); state.screen = 'play'; }
+      else if (id === 'again') { loadLevel(0, false); state.screen = 'play'; }
+    },
+    clickTile: function (px, py) {
+      if (state.screen !== 'play') return;
+      var geo = PP.tileGeometry(state.layout);
+      var tx = Math.floor((px - geo.ox) / geo.tile);
+      var ty = Math.floor((py - geo.oy) / geo.tile);
+      var layout = state.layout;
+      if (tx < 0 || ty < 0 || tx >= layout.cols || ty >= layout.rows) return;
+      if (layout.wall[ty][tx] && !(layout.door && layout.door.x === tx && layout.door.y === ty)) return;
+      var blocked = blockedCells();
+      delete blocked[tx + ',' + ty];
+      var path = PP.findPath(layout.wall, layout.cols, layout.rows,
+        state.player.x, state.player.y, tx, ty, blocked);
+      // findPath treats walls as solid; open the shortcut door cell if needed
+      if (!path && layout.door && layout.door.open) {
+        var wasWall = layout.wall[layout.door.y][layout.door.x];
+        layout.wall[layout.door.y][layout.door.x] = false;
+        path = PP.findPath(layout.wall, layout.cols, layout.rows,
+          state.player.x, state.player.y, tx, ty, blocked);
+        layout.wall[layout.door.y][layout.door.x] = wasWall;
+      }
+      if (path && path.length) {
+        // never path through the shut gate or a cart
+        var bad = path.some(function (c) {
+          return blockedCells()[c[0] + ',' + c[1]] && !(c[0] === tx && c[1] === ty);
+        });
+        if (!bad) { state.path = path; say('On my way!', 900); }
+      }
+    }
+  };
+  PP.attachInput(canvas, game);
+
+  // ---- deterministic screenshot scenarios (?shot=cover|title|tool|win) ----
+  // Each one plays the real game logic along real paths, then freezes a state
+  // worth photographing. No compositing: the canvas renders itself.
+  function walkPathTo(tx, ty) {
+    var layout = state.layout;
+    var blocked = blockedCells();
+    delete blocked[tx + ',' + ty];
+    var wasWall = null;
+    if (layout.door && layout.door.open) {
+      wasWall = layout.wall[layout.door.y][layout.door.x];
+      layout.wall[layout.door.y][layout.door.x] = false;
+    }
+    var path = PP.findPath(layout.wall, layout.cols, layout.rows,
+      state.player.x, state.player.y, tx, ty, blocked);
+    if (wasWall !== null) layout.wall[layout.door.y][layout.door.x] = wasWall;
+    if (!path) return false;
+    path.forEach(function (c) {
+      state.player.dir = [Math.sign(c[0] - state.player.x), Math.sign(c[1] - state.player.y)];
+      state.player.x = c[0]; state.player.y = c[1];
+      state.player.px = c[0]; state.player.py = c[1];
+      state.moves++;
+      onEnterCell(c[0], c[1]);
+    });
+    state.started = true;
+    return true;
+  }
+
+  function applyShotScenario(name) {
+    if (name === 'title') { loadLevel(0, false); state.screen = 'title'; return; }
+    if (name === 'cover') {
+      // Try every pair order; keep a genuine mid-run: exactly 2 of 3 in the
+      // basket, map partly charted, heading for the last ingredient.
+      var orders = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
+      var best = null;
+      orders.forEach(function (order) {
+        loadLevel(0, false); state.screen = 'play';
+        var items = state.layout.items;
+        walkPathTo(items[order[0]].x, items[order[0]].y);
+        walkPathTo(items[order[1]].x, items[order[1]].y);
+        if (collected() !== 2) return;
+        var score = Math.abs(state.charted - 58) + state.moves * 0.15;
+        if (!best || score < best.score) best = { order: order, score: score };
+      });
+      loadLevel(0, false); state.screen = 'play';
+      var items2 = state.layout.items, ord = best ? best.order : [0, 1, 2];
+      walkPathTo(items2[ord[0]].x, items2[ord[0]].y);
+      walkPathTo(items2[ord[1]].x, items2[ord[1]].y);
+      var last = items2[ord[2]];
+      var path = PP.findPath(state.layout.wall, state.layout.cols, state.layout.rows,
+        state.player.x, state.player.y, last.x, last.y, blockedCells());
+      if (path && path.length > 4) {
+        path.slice(0, Math.min(path.length - 3, 7)).forEach(function (c) {
+          state.player.dir = [Math.sign(c[0] - state.player.x), Math.sign(c[1] - state.player.y)];
+          state.player.x = c[0]; state.player.y = c[1];
+          state.player.px = c[0]; state.player.py = c[1];
+          state.moves++; chartAround(c[0], c[1]);
+        });
+      }
+      state.time = 47;
+      say('2 of 3 found — one more: ' + PP.INGREDIENTS[last.id].name + '!', 60000);
+      return;
+    }
+    if (name === 'tool') {
+      loadLevel(2, false); state.screen = 'play';
+      var l3 = state.layout;
+      walkPathTo(l3.items[0].x, l3.items[0].y);
+      walkPathTo(l3.keyCell.x, l3.keyCell.y);
+      walkPathTo(l3.items[1].x, l3.items[1].y);
+      if (l3.lever) {
+        // stand beside the lever so carts + lever + shortcut all read
+        var beside = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(function (d) {
+          return [l3.lever.x + d[0], l3.lever.y + d[1]];
+        }).filter(function (c) { return isWalkable(c[0], c[1]); })[0];
+        if (beside) walkPathTo(beside[0], beside[1]);
+      }
+      state.time = 96;
+      say('Key found — SHORTCUT open! Mind the carts.', 60000);
+      return;
+    }
+    if (name === 'win') {
+      // Play the tidiest real route: try all ingredient orders, keep the best.
+      var idx = [0, 1, 2, 3], perms = [];
+      (function permute(rest, acc) {
+        if (!rest.length) { perms.push(acc); return; }
+        rest.forEach(function (n, i) {
+          permute(rest.slice(0, i).concat(rest.slice(i + 1)), acc.concat(n));
+        });
+      })(idx, []);
+      var bestOrder = perms[0], bestMoves = Infinity;
+      perms.forEach(function (order) {
+        loadLevel(1, false); state.screen = 'play';
+        var items = state.layout.items;
+        order.forEach(function (n) { walkPathTo(items[n].x, items[n].y); });
+        walkPathTo(state.layout.gate[0], state.layout.gate[1]);
+        if (state.moves < bestMoves) { bestMoves = state.moves; bestOrder = order; }
+      });
+      loadLevel(1, false); state.screen = 'play';
+      var items3 = state.layout.items;
+      bestOrder.forEach(function (n) { walkPathTo(items3[n].x, items3[n].y); });
+      state.time = 88;
+      walkPathTo(state.layout.gate[0], state.layout.gate[1]);
+      if (state.screen !== 'win') { state.time = 88; winLevel(); }
+      return;
+    }
+    loadLevel(0, false);
+    state.screen = 'title';
+  }
+
+  var params = new URLSearchParams(window.location.search);
+  applyShotScenario(params.get('shot') || '');
+  if (params.get('shot')) {
+    // freeze message timers for a stable capture, keep animations alive
+    state.msgUntil = performance.now() + 60000;
+    requestAnimationFrame(function () { window.__shotReady = true; });
+  }
+
+  // Test hooks: headless checks drive the same rules a player uses.
+  window.PasarPagi = {
+    state: state, game: game, loadLevel: loadLevel, walkPathTo: walkPathTo,
+    validateAll: function () {
+      return PP.LEVELS.map(function (level, i) {
+        var layout = PP.buildLevel(level, i);
+        return { level: i + 1, solvable: PP.validateLayout(layout),
+                 items: layout.items.length, floor: layout.floorCount };
+      });
+    }
+  };
+
+  requestAnimationFrame(frame);
+})();
