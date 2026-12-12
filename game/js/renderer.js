@@ -150,20 +150,42 @@
   }
   PP.formatTime = formatTime;
 
+  // A par-pace bar: how much of the 3-star budget this run has spent.
+  // Teal while comfortable, amber as par approaches, solid red once over —
+  // the right-hand end of the track IS par, so a full bar means over.
+  function drawParBar(ctx, x, y, w, frac) {
+    ctx.fillStyle = '#e8dcc0'; rr(ctx, x, y, w, 9, 4.5); ctx.fill();
+    ctx.strokeStyle = '#c9a86a'; ctx.lineWidth = 1.4; ctx.stroke();
+    var fill = Math.max(0, Math.min(1, frac));
+    if (fill > 0.01) {
+      ctx.fillStyle = frac > 1 ? '#c0392b' : frac > 0.72 ? '#e07b00' : '#2a9d8f';
+      rr(ctx, x + 1, y + 1, Math.max(7, (w - 2) * fill), 7, 3.5); ctx.fill();
+    }
+    // par tick at the track's end
+    ctx.fillStyle = '#7c4a21'; ctx.fillRect(x + w - 2.5, y - 1.5, 2.5, 12);
+  }
+
   function drawTopBar(ctx, state, now) {
     drawSky(ctx, state, now);
     pill(ctx, 'PASAR PAGI · BASKET RUN', 196, 46, 21, 'rgba(61,36,8,0.88)', '#ffe9b8');
+    var level = state.layout.level;
     var boxes = [
-      ['LEVEL', (state.levelIdx + 1) + ' / ' + PP.LEVELS.length],
-      ['TIME', formatTime(state.time)],
-      ['MOVES', String(state.moves)]
+      ['LEVEL', (state.levelIdx + 1) + ' / ' + PP.LEVELS.length, null],
+      ['TIME / PAR', formatTime(state.time), state.time / level.parTime],
+      ['MOVES / PAR', String(state.moves), state.moves / level.parMoves]
     ];
     boxes.forEach(function (b, i) {
       var x = 430 + i * 178;
       ctx.fillStyle = 'rgba(255,250,235,0.94)'; rr(ctx, x, 12, 164, 68, 14); ctx.fill();
       ctx.strokeStyle = '#b5651d'; ctx.lineWidth = 3; ctx.stroke();
-      text(ctx, b[0], x + 82, 30, 15, '#9a5b13', 'center');
-      text(ctx, b[1], x + 82, 59, 32, INK, 'center');
+      text(ctx, b[0], x + 82, 27, 14.5, '#9a5b13', 'center');
+      text(ctx, b[1], x + 82, 51, 30, INK, 'center');
+      if (b[2] === null) {
+        // current star pace if the run ended right now
+        drawStars(ctx, x + 82, 70, PP.starsFor(level, state.time, state.moves), 6.5);
+      } else {
+        drawParBar(ctx, x + 16, 66, 132, b[2]);
+      }
     });
     text(ctx, state.layout.level.title + ' · ' + state.layout.level.local,
       1258, 46, 17, 'rgba(61,36,8,0.85)', 'right');
@@ -664,7 +686,7 @@
   // centre with radius r so the title/win modals can pose her too. Walking
   // is a side profile facing `dir`; sitting is front-on with a curled tail.
   // Teal collar + gold bell and tabby stripes keep her unmistakable next
-  // to the muted NPC shoppers, and she carries no label to hide anything.
+  // to the muted NPC shoppers; in the maze she also wears a MIMI name tag.
   function drawCatShape(ctx, cx, cy, r, dir, sitting, now) {
     var fur = '#f59e0b', furDark = '#d97706', cream = '#fff3d6';
     ctx.fillStyle = 'rgba(90,45,0,0.16)';
@@ -858,6 +880,10 @@
     ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 2.4;
     ctx.beginPath(); ctx.arc(cx, cy - tile * 0.08, tile * 0.56, 0, 7); ctx.stroke();
     drawCatShape(ctx, cx, cy, tile * 0.45, cat.dir, cat.sitting, now);
+    // name tag at her feet, clamped inside the board frame
+    var tagY = Math.min(cy + tile * 0.8, geo.oy + state.layout.rows * tile - 13);
+    boardPill(ctx, 'MIMI', cx, tagY, Math.max(12.5, Math.min(16.5, tile * 0.38)),
+      '#0f766e', '#ffffff', geo, state.layout);
   }
 
   // ---- ambient market life: wandering shoppers, pigeons, pennants, pots --
@@ -874,8 +900,8 @@
   ];
   function ambientCells(layout) {
     if (layout._ambient) return layout._ambient;
-    var special = {};
-    function mark(x, y) { special[x + ',' + y] = true; }
+    var special = {}, specialList = [];
+    function mark(x, y) { special[x + ',' + y] = true; specialList.push([x, y]); }
     layout.items.forEach(function (it) { mark(it.x, it.y); });
     mark(layout.gate[0], layout.gate[1]);
     mark(layout.start[0], layout.start[1]);
@@ -893,10 +919,35 @@
     function spaced(list, x, y, gap) {
       return list.every(function (n) { return Math.hypot(n.x - x, n.y - y) > gap; });
     }
+    // The chili vendor: one stall-keeper stepped out in front of her stall,
+    // speech bubble and all. Her cell is hash-scored like the other ambient
+    // life but kept well clear of every gameplay cell, so her bubble can
+    // never sit on the gate, an ingredient, a spill or a tool label.
+    var vendor = null, vendorScore = -Infinity;
+    for (var pass = 0; pass < 2 && !vendor; pass++) {
+      for (var vy = 3; vy < layout.rows - 2; vy++) for (var vx = 2; vx < layout.cols - 2; vx++) {
+        if (!free(vx, vy)) continue;
+        var walls = 0;
+        [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+          if (layout.wall[vy + d[1]][vx + d[0]]) walls++;
+        });
+        if (walls < (pass ? 1 : 2)) continue;
+        var minDist = Infinity;
+        specialList.forEach(function (c) {
+          minDist = Math.min(minDist, Math.hypot(c[0] - vx, c[1] - vy));
+        });
+        if (minDist < (pass ? 2.3 : 3.1)) continue;
+        var score = -Math.abs(vy - 3.6) * 1.15 - Math.abs(vx - layout.cols * 0.3) * 0.32 +
+          walls * 0.8 + Math.min(minDist, 6) * 0.5 + hash(vx, vy, 41) * 1.6;
+        if (score > vendorScore) { vendorScore = score; vendor = { x: vx, y: vy }; }
+      }
+    }
+    if (vendor) mark(vendor.x, vendor.y);
     var npcs = [], pigeons = [];
     for (var y = 0; y < layout.rows; y++) for (var x = 0; x < layout.cols; x++) {
       if (!free(x, y)) continue;
-      if (npcs.length < 5 && hash(x, y, 31) > 0.87 && spaced(npcs, x, y, 3.2)) {
+      if (npcs.length < 5 && hash(x, y, 31) > 0.87 && spaced(npcs, x, y, 3.2) &&
+          (!vendor || Math.hypot(vendor.x - x, vendor.y - y) > 2.6)) {
         var dirs = [[1, 0], [0, 1], [-1, 0], [0, -1]];
         var start = Math.floor(hash(x, y, 33) * 4), dir = null;
         for (var d = 0; d < 4; d++) {
@@ -907,12 +958,93 @@
           phase: hash(x, y, 35) * 6.28, pal: npcs.length % NPC_PALETTES.length,
           style: npcs.length % 4 });
       } else if (pigeons.length < 3 && hash(x, y, 37) > 0.93 &&
-                 spaced(pigeons, x, y, 4) && spaced(npcs, x, y, 1.6)) {
+                 spaced(pigeons, x, y, 4) && spaced(npcs, x, y, 1.6) &&
+                 (!vendor || Math.hypot(vendor.x - x, vendor.y - y) > 2.2)) {
         pigeons.push({ x: x, y: y, phase: hash(x, y, 39) * 6.28 });
       }
     }
-    layout._ambient = { npcs: npcs, pigeons: pigeons };
+    layout._ambient = { npcs: npcs, pigeons: pigeons, vendor: vendor };
     return layout._ambient;
+  }
+
+  PP.vendorFor = function (layout) { return ambientCells(layout).vendor; };
+
+  // The chili vendor herself: red headscarf, magenta apron, a crate of
+  // chilies and a waving arm, calling her prices to the aisle. Bigger and
+  // brighter than the ambient shoppers, smaller than the hero — and her
+  // speech bubble is part of the scene, tail and all, never a HUD overlay.
+  function drawVendor(ctx, layout, geo, vendor, now) {
+    var tile = geo.tile, r = tile * 0.42;
+    var cx = geo.ox + (vendor.x + 0.5) * tile;
+    var cy = geo.oy + (vendor.y + 0.58) * tile;
+    var sway = Math.sin(now / 700) * r * 0.05;
+    ctx.fillStyle = 'rgba(90,45,0,0.2)';
+    ctx.beginPath(); ctx.ellipse(cx + r * 0.12, cy + r * 1.24, r * 1.02, r * 0.3, 0, 0, 7); ctx.fill();
+    // waving arm, up beside her headscarf
+    var wave = Math.sin(now / 260) * r * 0.22;
+    ctx.strokeStyle = '#8a5a3b'; ctx.lineWidth = r * 0.3; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx + r * 0.62, cy - r * 0.05);
+    ctx.lineTo(cx + r * 1.08, cy - r * 0.78 + wave * 0.4);
+    ctx.stroke();
+    ctx.fillStyle = '#8a5a3b';
+    ctx.beginPath(); ctx.arc(cx + r * 1.12, cy - r * 0.88 + wave, r * 0.2, 0, 7); ctx.fill();
+    // cream blouse, magenta apron with a pocket
+    ctx.fillStyle = '#fff3d6';
+    rr(ctx, cx - r * 0.68 + sway, cy - r * 0.08, r * 1.36, r * 1.2, r * 0.42); ctx.fill();
+    ctx.strokeStyle = 'rgba(124,74,33,0.55)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = '#c2255c';
+    rr(ctx, cx - r * 0.5 + sway, cy + r * 0.16, r, r * 0.96, r * 0.3); ctx.fill();
+    ctx.strokeStyle = '#8f1d46'; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,243,214,0.85)';
+    rr(ctx, cx - r * 0.24 + sway, cy + r * 0.62, r * 0.48, r * 0.34, r * 0.1); ctx.fill();
+    // crate of chilies held out front
+    ctx.fillStyle = '#b07d3c';
+    rr(ctx, cx - r * 1.28, cy + r * 0.52, r * 0.86, r * 0.56, r * 0.1); ctx.fill();
+    ctx.strokeStyle = '#7c4a21'; ctx.lineWidth = 1.8; ctx.stroke();
+    [-0.28, 0, 0.28].forEach(function (fx, i) {
+      PP.drawIngredient(ctx, 'chili', cx - r * 0.85 + fx * r,
+        cy + r * (0.44 - (i % 2) * 0.1), r * 0.3);
+    });
+    // head: warm skin, rosy cheeks, red headscarf with a knot
+    var hy = cy - r * 0.56;
+    ctx.fillStyle = '#a9713d';
+    ctx.beginPath(); ctx.arc(cx + sway, hy, r * 0.56, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(61,36,8,0.4)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = 'rgba(244,114,182,0.65)';
+    ctx.beginPath(); ctx.ellipse(cx + sway - r * 0.34, hy + r * 0.2, r * 0.14, r * 0.1, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + sway + r * 0.34, hy + r * 0.2, r * 0.14, r * 0.1, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#e63946';
+    ctx.beginPath(); ctx.ellipse(cx + sway, hy - r * 0.26, r * 0.62, r * 0.44, 0, Math.PI, 0); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + sway, hy - r * 0.24, r * 0.64, r * 0.17, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + sway - r * 0.6, hy - r * 0.22, r * 0.18, 0, 7); ctx.fill();
+    ctx.fillStyle = INK;
+    ctx.beginPath(); ctx.arc(cx + sway - r * 0.19, hy + r * 0.06, r * 0.075, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + sway + r * 0.19, hy + r * 0.06, r * 0.075, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = Math.max(1.8, r * 0.08);
+    ctx.beginPath(); ctx.arc(cx + sway, hy + r * 0.18, r * 0.22, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
+    // speech bubble: white, tail down to her scarf, gently bobbing
+    var font = Math.max(16, Math.min(19, tile * 0.44));
+    var bw = font * 7.6, bh = font * 3.15;
+    var bob = Math.sin(now / 900) * 2.5;
+    var bx = Math.min(Math.max(cx + tile * 0.35, geo.ox + bw / 2 + 6),
+      geo.ox + layout.cols * tile - bw / 2 - 6);
+    var by = hy - r * 0.75 - bh / 2 - 12 + bob;
+    var below = by - bh / 2 < geo.oy + 8;
+    if (below) by = cy + r * 1.45 + bh / 2 + bob;
+    ctx.fillStyle = 'rgba(90,45,0,0.18)';
+    rr(ctx, bx - bw / 2 + 3, by - bh / 2 + 4, bw, bh, 16); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    var tailY = below ? by - bh / 2 : by + bh / 2;
+    ctx.moveTo(cx + sway - 9, tailY);
+    ctx.lineTo(cx + sway + 11, tailY);
+    ctx.lineTo(cx + sway + 2, below ? cy + r * 1.32 : hy - r * 0.72);
+    ctx.closePath(); ctx.fill();
+    rr(ctx, bx - bw / 2, by - bh / 2, bw, bh, 16); ctx.fill();
+    ctx.strokeStyle = 'rgba(124,74,33,0.65)'; ctx.lineWidth = 2.2; ctx.stroke();
+    text(ctx, 'Fresh chili,', bx, by - font * 0.58, font, INK, 'center');
+    text(ctx, 'cheap!', bx, by + font * 0.58, font, '#c2255c', 'center');
   }
 
   // A fellow shopper: deliberately smaller and muted next to the player,
@@ -1247,6 +1379,7 @@
         geo.oy + (npc.y + 0.55 + npc.dy * t * 0.85) * tile,
         tile, npc, now);
     });
+    if (ambient.vendor) drawVendor(ctx, layout, geo, ambient.vendor, now);
     // clicked route, dotted so mouse play reads at a glance
     if (state.path && state.path.length) {
       ctx.fillStyle = 'rgba(67,97,238,0.75)';
@@ -1256,14 +1389,27 @@
         ctx.fill();
       });
     }
-    // spilled chili: the visible price of a wrong turn
+    // spilled chili: the visible price of a wrong turn, labelled in words
+    // on the big-tile mornings so the cost reads from the first screenshot
     layout.spills.forEach(function (s) {
       var cx = geo.ox + (s.x + 0.5) * tile, cy = geo.oy + (s.y + 0.5) * tile;
-      ctx.fillStyle = s.hit ? 'rgba(230,57,70,0.35)' : 'rgba(230,57,70,0.8)';
-      ctx.beginPath(); ctx.ellipse(cx, cy + tile * 0.12, tile * 0.42, tile * 0.26, 0.3, 0, 7); ctx.fill();
+      ctx.fillStyle = s.hit ? 'rgba(230,57,70,0.35)' : 'rgba(230,57,70,0.82)';
+      ctx.beginPath(); ctx.ellipse(cx, cy + tile * 0.12, tile * 0.44, tile * 0.27, 0.3, 0, 7); ctx.fill();
+      ctx.strokeStyle = s.hit ? 'rgba(157,27,40,0.3)' : 'rgba(157,27,40,0.65)';
+      ctx.lineWidth = 2; ctx.stroke();
+      // droplets flung clear of the puddle
+      ctx.fillStyle = s.hit ? 'rgba(230,57,70,0.3)' : 'rgba(230,57,70,0.75)';
+      [[-0.52, 0.3], [0.5, 0.34], [0.38, -0.18]].forEach(function (d) {
+        ctx.beginPath();
+        ctx.arc(cx + d[0] * tile, cy + d[1] * tile, Math.max(2, tile * 0.055), 0, 7);
+        ctx.fill();
+      });
       PP.drawIngredient(ctx, 'chili', cx, cy - tile * 0.08, tile * 0.3);
-      if (!s.hit) boardPill(ctx, '+3s', cx, cy - tile * 0.52, Math.max(11, tile * 0.32),
-        '#c0392b', '#fff', geo, layout);
+      if (!s.hit) {
+        var big = tile >= 36;
+        boardPill(ctx, big ? 'SPILL +3s' : '+3s', cx, cy - tile * 0.56,
+          big ? 18 : Math.max(12.5, tile * 0.4), '#c0392b', '#fff', geo, layout);
+      }
     });
     // shortcut door, shut or swung open by the alley key
     if (layout.door) {
@@ -1589,7 +1735,7 @@
     drawCatShape(ctx, cx + 262, p.y + 398, 24, -1, true, now);
     text(ctx, 'Mimi the market cat follows you — she knows every aisle.', cx, p.y + 434, 17.5, '#b45309', 'center', 700);
     text(ctx, 'Arrows / WASD or click to walk · R restart · P pause · M mute', cx, p.y + 462, 18, INK, 'center', 700);
-    text(ctx, '4 mornings: alley keys, cart levers and spilled chili (+3s) await.', cx, p.y + 490, 17, '#7c4a21', 'center', 700);
+    text(ctx, 'Mind the spilled chili (+3s) — alley keys & cart levers await.', cx, p.y + 490, 17, '#7c4a21', 'center', 700);
     bigButton(ctx, 'start', cx, p.y + 528, 330, 'START SHOPPING  ▶');
   }
 
@@ -1655,6 +1801,40 @@
     bigButton(ctx, 'restart', cx, p.y + 312, 300, 'RESTART LEVEL', '#e63946');
   }
 
+  // Morning light over the whole frame: a warm glow at the sun, a few soft
+  // rays fanning down across the market and a whisper of vignette at the
+  // corners. Alphas stay tiny — the board must stay bright daylight.
+  function drawMorningLight(ctx, state, now) {
+    var level = state.layout.level;
+    var sunX = 90 + level.sun * 1060, sunY = 62 - level.sun * 34;
+    ctx.save();
+    var glow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, 560);
+    glow.addColorStop(0, 'rgba(255,224,130,0.20)');
+    glow.addColorStop(1, 'rgba(255,224,130,0)');
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, PP.VIEW.W, PP.VIEW.H);
+    // rays lean away from the sun's side of the sky, swaying almost still
+    var lean = level.sun < 0.5 ? 0.42 : -0.42;
+    for (var i = -2; i <= 2; i++) {
+      var ang = Math.PI / 2 + lean + i * 0.21 + Math.sin(now / 4200 + i * 1.7) * 0.012;
+      var len = 1180, half = 46 + Math.abs(i) * 16;
+      var ex = sunX + Math.cos(ang) * len, ey = sunY + Math.sin(ang) * len;
+      var px = -Math.sin(ang), py = Math.cos(ang);
+      [[half * 1.9, 0.028], [half, 0.05]].forEach(function (layer) {
+        ctx.fillStyle = 'rgba(255,240,180,' + layer[1] + ')';
+        ctx.beginPath();
+        ctx.moveTo(sunX, sunY);
+        ctx.lineTo(ex + px * layer[0], ey + py * layer[0]);
+        ctx.lineTo(ex - px * layer[0], ey - py * layer[0]);
+        ctx.closePath(); ctx.fill();
+      });
+    }
+    var vig = ctx.createRadialGradient(640, 400, 540, 640, 400, 1020);
+    vig.addColorStop(0, 'rgba(101,52,0,0)');
+    vig.addColorStop(1, 'rgba(101,52,0,0.11)');
+    ctx.fillStyle = vig; ctx.fillRect(0, 0, PP.VIEW.W, PP.VIEW.H);
+    ctx.restore();
+  }
+
   // One frame: sky + HUD, maze, panel, then any screen overlay.
   PP.render = function (ctx, state, now) {
     PP.buttons = [];
@@ -1664,6 +1844,7 @@
     drawMaze(ctx, state, now);
     drawPanel(ctx, state, now);
     drawBottomBar(ctx, state);
+    drawMorningLight(ctx, state, now);
     if (state.screen === 'title') drawTitle(ctx, state, now);
     else if (state.screen === 'win') drawWin(ctx, state, now);
     else if (state.screen === 'pause') drawPause(ctx, state);

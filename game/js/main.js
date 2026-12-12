@@ -398,7 +398,8 @@
     if (name === 'title') { loadLevel(0, false); state.screen = 'title'; return; }
     if (name === 'cover') {
       // Genuine mid-run for the cover: exactly 2 of 3 in the basket, map
-      // partly charted, heading for the last ingredient with Mimi trailing.
+      // partly charted, heading for the last ingredient with Mimi trailing,
+      // and at least one unhit SPILL +3s puddle clear of every label.
       // Every order and a few partial-walk lengths are really played, then
       // scored for framing: charted near 58%, last item and gate in view
       // but not crowded, shopper away from the board edges.
@@ -431,11 +432,26 @@
           var layout = state.layout, p = state.player;
           var dLast = Math.hypot(last.x - p.x, last.y - p.y);
           var dGate = Math.hypot(layout.gate[0] - p.x, layout.gate[1] - p.y);
+          var hitSpills = layout.spills.filter(function (sp) { return sp.hit; }).length;
+          var clearSpill = layout.spills.some(function (sp) {
+            return !sp.hit && sp.y >= 2 &&
+              Math.hypot(sp.x - p.x, sp.y - p.y) >= 2.6 &&
+              Math.hypot(sp.x - layout.gate[0], sp.y - layout.gate[1]) >= 2 &&
+              Math.hypot(sp.x - last.x, sp.y - last.y) >= 2;
+          });
+          var nearSpill = 0;
+          layout.spills.forEach(function (sp) {
+            if (!sp.hit) nearSpill += Math.max(0, 4.2 - Math.hypot(sp.x - p.x, sp.y - p.y)) * 7;
+          });
+          var vendor = PP.vendorFor ? PP.vendorFor(layout) : null;
+          var dVendor = vendor ? Math.hypot(vendor.x - p.x, vendor.y - p.y) : 99;
           var score = Math.abs(state.charted - 58) + state.moves * 0.1 +
             Math.max(0, 5 - dLast) * 9 + Math.max(0, 5 - dGate) * 7 +
-            Math.max(0, p.x - (layout.cols - 5)) * 5 +
-            Math.max(0, p.y - (layout.rows - 4)) * 5 +
-            Math.max(0, 3 - p.x) * 4 + Math.max(0, 3 - p.y) * 4;
+            Math.max(0, p.x - (layout.cols - 6)) * 10 +
+            Math.max(0, p.y - (layout.rows - 4)) * 12 +
+            Math.max(0, 4 - p.x) * 16 + Math.max(0, 3 - p.y) * 10 +
+            hitSpills * 5 + nearSpill + (clearSpill ? 0 : 30) +
+            Math.max(0, 3 - dVendor) * 8;
           if (!best || score < best.score) {
             best = { order: order, steps: steps, score: score };
           }

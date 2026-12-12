@@ -18,7 +18,8 @@
     coffee:  { name: 'Coffee',  local: 'Kopi',    color: '#6f4518', dark: '#40260a' }
   };
 
-  // Four mornings: bigger market, longer list, then tools and wrong-turn costs.
+  // Four mornings: bigger market, longer list, then tools — and wrong turns
+  // cost from the very first morning (two chili spills in level 1).
   // braid opens loops, stalls walls corridor cells back in as extra market
   // stalls (see densifyStalls) so every board reads as a dense maze, and
   // parTime/parMoves set the 3-star bar at roughly 1.9x the optimal tour.
@@ -28,7 +29,7 @@
       title: 'First Light', local: 'Pagi Pertama', seed: 12071,
       cols: 19, rows: 15, braid: 20, stalls: 26,
       items: ['chili', 'coconut', 'banana'],
-      key: false, lever: false, carts: 0, spills: 0,
+      key: false, lever: false, carts: 0, spills: 2,
       parTime: 100, parMoves: 150, sky: ['#bfeaff', '#fff3c4'], sun: 0.16
     },
     {
