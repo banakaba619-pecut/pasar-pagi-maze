@@ -19,7 +19,8 @@ cat, trots along behind you the whole way and sits down when you stop.
   green — EXIT OPEN, run!
 - Your **map fills in** as you walk (MAP — FILLS AS YOU GO, with a big %),
   your walked route trails behind you in teal, and every run is
-  **timed and counted** (TIME + MOVES, each with its PAR beside it).
+  **timed, counted and scored** (TIME + MOVES with PAR, plus a live
+  **SCORE** box chasing its ★3 target — combo and quest bonuses included).
 - **Mind the red SPILL +3s puddles** — stepping in spilled chili costs
   3 seconds. A vendor will happily sell you fresh ones instead.
 - **Choose your morning** on the title screen (click a card or press
@@ -50,7 +51,7 @@ cat, trots along behind you the whole way and sits down when you stop.
 3. **Alley Key** — find the golden key to open a shortcut gate.
 4. **Shortcut Row** — five ingredients, tighter aisles.
 5. **Cart Jam** — a cart lever rolls the gerobak blockers between aisles.
-6. **Lever Alley** — six ingredients, carts and key together.
+6. **Lever Alley** — six ingredients in an 08:10 drizzle (rain, puddles).
 7. **Patrol Morning** — the patrol cart starts its dashed red loop (+5s).
 8. **Basket Rush** — three blocking carts plus the patrol.
 9. **Quest Market** — seven ingredients; the vendor quest is a real detour.
@@ -58,6 +59,8 @@ cat, trots along behind you the whole way and sits down when you stop.
 11. **Dawn Deadline** — the widest aisles yet, nine spills.
 12. **Grand Pasar** — the biggest market, longest list, most spills.
 
+Light moves with the clock, dawn (05:40, peach sky, low orange sun) to
+noon (11:30, deep blue) — always bright daylight, one drizzle morning.
 The **12 MORNINGS** map (title, pause, win, or **L**) shows every morning
 with its par, list size, signature system and the stars banked there;
 click any morning to play it.

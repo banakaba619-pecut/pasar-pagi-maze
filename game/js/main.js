@@ -522,7 +522,6 @@
   };
   PP.attachInput(canvas, game);
 
-  // ---- deterministic screenshot scenarios (?shot=cover|title|tool|win) ----
   function walkPathTo(tx, ty) {
     var layout = state.layout;
     var blocked = blockedCells();
@@ -549,7 +548,6 @@
     return true;
   }
 
-  // Greedy nearest-neighbour tour through real paths (shot scenarios and
   function greedyTour(count, withQuest, firstIdx) {
     var layout = state.layout;
     if (layout.keyCell && !layout.keyCell.got) {
@@ -577,7 +575,6 @@
     }
     return layout.items.filter(function (it) { return !it.got; })[0] || null;
   }
-  // Park the patrol cart a readable distance from the shopper: scan its
   function framePatrol() {
     if (!state.layout.patrol) return;
     var best = null;
@@ -603,14 +600,12 @@
   function applyShotScenario(name) {
     if (name === 'title') { loadLevel(0, false); state.screen = 'title'; return; }
     if (name === 'map') {
-      // Campaign map after seven mornings banked, morning 8 in progress.
       loadLevel(7, false); state.screen = 'map'; state.mapFrom = 'title';
       state.medals = [3, 3, 2, 3, 2, 3, 2];
       state.totalStars = 18; state.totalScore = 14850;
       return;
     }
     if (name === 'cover') {
-      // Genuine mid-run cover on morning 8 of 12 (patrol cart, lever,
       var best = null;
       [undefined, 0, 1, 2, 3, 4, 5].forEach(function (firstIdx) {
       [true, 2].forEach(function (questMode) {
@@ -671,8 +666,6 @@
       return;
     }
     if (name === 'tool') {
-      // Densest morning (12 of 12): key + lever + patrol + spills + tools,
-      // shopper mid-aisle heading for the next ingredient.
       loadLevel(11, false); state.screen = 'play';
       var nextItem = greedyTour(4, true);
       if (nextItem) {
@@ -694,8 +687,23 @@
         'PATROL +5s — MIND THE DASHED RED ROUTE');
       return;
     }
+    if (name === 'gate') {
+      loadLevel(5, false); state.screen = 'play';
+      state.medals = [3, 3, 2, 3, 2];
+      greedyTour(6, true);
+      var gpath = PP.findPath(state.layout.wall, state.layout.cols,
+        state.layout.rows, state.player.x, state.player.y,
+        state.layout.gate[0], state.layout.gate[1], blockedCells());
+      if (gpath) gpath.slice(0, Math.max(0, gpath.length - 9)).forEach(function (c) {
+        state.player.dir = [Math.sign(c[0] - state.player.x), Math.sign(c[1] - state.player.y)];
+        state.player.x = c[0]; state.player.y = c[1];
+        state.player.px = c[0]; state.player.py = c[1];
+        state.catTrail.push([c[0], c[1]]); state.moves++; onEnterCell(c[0], c[1]);
+      });
+      finishShot(Math.round(state.moves * 0.58), 74, 'EXIT OPEN — RUN TO THE GATE!');
+      return;
+    }
     if (name === 'win') {
-      // Final morning won for real: full list + quest, through the gate.
       loadLevel(11, false); state.screen = 'play';
       state.medals = [3, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2];
       state.totalStars = 29; state.totalScore = 26100;
@@ -714,12 +722,10 @@
   var params = new URLSearchParams(window.location.search);
   applyShotScenario(params.get('shot') || '');
   if (params.get('shot')) {
-    // freeze message timers for a stable capture, keep animations alive
     state.msgUntil = performance.now() + 60000;
     requestAnimationFrame(function () { window.__shotReady = true; });
   }
 
-  // Test hooks: headless checks drive the same rules a player uses.
   window.PasarPagi = {
     state: state, game: game, loadLevel: loadLevel, walkPathTo: walkPathTo,
     validateAll: function (modeId) {

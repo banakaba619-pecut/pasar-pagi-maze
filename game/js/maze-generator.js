@@ -3,7 +3,6 @@
   'use strict';
   var PP = window.PP = window.PP || {};
 
-  // Small deterministic RNG so a level is identical on every machine.
   function mulberry32(seed) {
     var a = seed >>> 0;
     return function () {
@@ -54,7 +53,6 @@
     return wall;
   }
 
-  // Fast connectivity probe for densifyStalls: can start still reach every
   function allConnected(wall, cols, rows, sx, sy, floorTotal) {
     var seen = new Uint8Array(cols * rows);
     var stack = [sy * cols + sx];
@@ -94,7 +92,6 @@
         if (deg === 0) continue;
         var horiz = !wall[y][x - 1] && !wall[y][x + 1];
         var vert = !wall[y - 1][x] && !wall[y + 1][x];
-        // length of the straight aisle run through this cell, both ways
         var run = 1, rx;
         for (rx = x - 1; rx >= 0 && !wall[y][rx]; rx--) run++;
         for (rx = x + 1; rx < cols && !wall[y][rx]; rx++) run++;
@@ -115,7 +112,6 @@
       }
       candidates.sort(function (a, b) { return b.score - a.score; });
       var placed = false;
-      // corridor cells first; dead-end tips only as a last resort
       for (var pass = 0; pass < 2 && !placed; pass++) {
         for (var i = 0; i < candidates.length; i++) {
           var c = candidates[i];
@@ -136,7 +132,6 @@
     return wall;
   }
 
-  // Breadth-first distances over walkable cells; blocked holds extra "x,y" cells.
   function distances(wall, cols, rows, sx, sy, blocked) {
     var dist = {}, queue = [[sx, sy]];
     dist[key(sx, sy)] = 0;
@@ -155,7 +150,6 @@
   }
   PP.distances = distances;
 
-  // Shortest path as a list of cells (excluding start), or null when cut off.
   PP.findPath = function (wall, cols, rows, sx, sy, tx, ty, blocked) {
     var prev = {}, queue = [[sx, sy]];
     prev[key(sx, sy)] = null;
@@ -194,7 +188,6 @@
     return n;
   }
 
-  // Spread picks far apart; nothing within 4 tiles of anything placed
   function spreadPicks(cells, distFromStart, count, taken, rand) {
     var picks = [];
     var avoid = Object.keys(taken).map(function (k) {
@@ -362,7 +355,6 @@
       nearest = Math.min(nearest,
         Math.abs(gate[0] - c[0]) + Math.abs(gate[1] - c[1]),
         Math.abs(start[0] - c[0]) + Math.abs(start[1] - c[1]));
-      // keep the treat clear of the tools, so its label never sits on theirs
       [keyCell, lever, door].forEach(function (tool) {
         if (tool) nearest = Math.min(nearest,
           Math.abs(tool.x - c[0]) + Math.abs(tool.y - c[1]));
@@ -394,7 +386,6 @@
       var pA = farthest(start, dist);
       if (!pA) return null;
       var distA = distances(wall, cols, rows, pA[0], pA[1], pBlocked);
-      // far endpoint ~22 aisles away: a readable loop, not the whole map
       var pB = null, pBest = -Infinity;
       cells.forEach(function (c) {
         if (pBlocked[key(c[0], c[1])] || taken[key(c[0], c[1])]) return;

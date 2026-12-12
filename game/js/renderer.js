@@ -10,6 +10,9 @@
     ['#ffbe0b', '#fff6d8'], ['#8338ec', '#f0e6ff']
   ];
   var INK = '#3d2408';
+  var TOD = ('05:40 DAWN|06:10 SUNRISE|06:40 EARLY|07:10 MORNING|07:40 MORNING|' +
+    '08:10 DRIZZLE|08:40 MORNING|09:10 LATE MORNING|09:40 LATE MORNING|' +
+    '10:10 NEAR NOON|10:50 NEAR NOON|11:30 NOON').split('|');
 
   function hash(x, y, s) {
     var n = Math.sin(x * 127.1 + y * 311.7 + (s || 0) * 74.7) * 43758.5453;
@@ -60,7 +63,6 @@
     };
   };
 
-  // ---- ingredient icons, drawn the same in the maze and the checklist ----
   PP.drawIngredient = function (ctx, id, cx, cy, r) {
     var c = PP.INGREDIENTS[id];
     ctx.save(); ctx.translate(cx, cy);
@@ -117,13 +119,15 @@
     var grad = ctx.createLinearGradient(0, 0, 0, 92);
     grad.addColorStop(0, level.sky[0]); grad.addColorStop(1, level.sky[1]);
     ctx.fillStyle = grad; ctx.fillRect(0, 0, PP.VIEW.W, 92);
-    var sunX = 90 + level.sun * 1060, sunY = 62 - level.sun * 34;
-    ctx.fillStyle = 'rgba(255,214,64,0.35)';
-    ctx.beginPath(); ctx.arc(sunX, sunY, 44, 0, 7); ctx.fill();
-    ctx.fillStyle = '#ffd60a';
-    ctx.beginPath(); ctx.arc(sunX, sunY, 27, 0, 7); ctx.fill();
+    var sunX = 90 + level.sun * 1060, sunY = 66 - level.sun * 38;
+    var dawn = state.levelIdx < 3;
+    ctx.fillStyle = level.rain ? 'rgba(255,240,200,0.25)'
+      : dawn ? 'rgba(255,150,80,0.45)' : 'rgba(255,214,64,0.35)';
+    ctx.beginPath(); ctx.arc(sunX, sunY, dawn ? 52 : 44, 0, 7); ctx.fill();
+    ctx.fillStyle = level.rain ? '#f4e3b2' : dawn ? '#ff9e4f' : '#ffd60a';
+    ctx.beginPath(); ctx.arc(sunX, sunY, dawn ? 32 : 27, 0, 7); ctx.fill();
     ctx.strokeStyle = '#f4a261'; ctx.lineWidth = 3; ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.fillStyle = level.rain ? 'rgba(210,222,235,0.95)' : 'rgba(255,255,255,0.9)';
     [[210, 30], [560, 22], [980, 34]].forEach(function (p, i) {
       var cx = p[0] + Math.sin(now / 4000 + i * 2) * 14;
       ctx.beginPath();
@@ -148,7 +152,6 @@
   }
   PP.formatTime = formatTime;
 
-  // A par-pace bar: how much of the 3-star budget this run has spent.
   function drawParBar(ctx, x, y, w, frac) {
     ctx.fillStyle = '#e8dcc0'; rr(ctx, x, y, w, 9, 4.5); ctx.fill();
     ctx.strokeStyle = '#c9a86a'; ctx.lineWidth = 1.4; ctx.stroke();
@@ -166,35 +169,43 @@
     var level = state.layout.level;
     var mode = PP.modeById(state.mode);
     var par = PP.parFor(level, mode);
+    var gotN = state.layout.items.filter(function (it) { return it.got; }).length;
+    var live = PP.liveScore(level, state.time, state.moves, state.charted,
+      mode, state.comboBonus + state.questBonus, gotN);
+    var target = PP.scoreTarget(level, mode);
     var boxes = [
       ['LEVEL', (state.levelIdx + 1) + ' / ' + PP.LEVELS.length, null, ''],
       ['TIME', formatTime(state.time), state.time / par.parTime, '/ PAR ' + formatTime(par.parTime)],
-      ['MOVES', String(state.moves), state.moves / par.parMoves, '/ PAR ' + par.parMoves]
+      ['MOVES', String(state.moves), state.moves / par.parMoves, '/ PAR ' + par.parMoves],
+      ['SCORE', live.toLocaleString('en-US'), live / target,
+        '★3 ≥ ' + target.toLocaleString('en-US')]
     ];
     boxes.forEach(function (b, i) {
-      var x = 430 + i * 178;
-      ctx.fillStyle = 'rgba(255,250,235,0.94)'; rr(ctx, x, 12, 164, 68, 14); ctx.fill();
-      ctx.strokeStyle = '#b5651d'; ctx.lineWidth = 3; ctx.stroke();
-      text(ctx, b[0], x + 82, 26, 14.5, '#9a5b13', 'center');
-      if (b[3]) {
-        ctx.font = '800 27px "Trebuchet MS", Verdana, sans-serif';
+      var x = 356 + i * 148;
+      ctx.fillStyle = i === 3 ? 'rgba(255,243,196,0.97)' : 'rgba(255,250,235,0.94)';
+      rr(ctx, x, 12, 140, 68, 14); ctx.fill();
+      ctx.strokeStyle = i === 3 ? '#d97706' : '#b5651d'; ctx.lineWidth = 3; ctx.stroke();
+      text(ctx, b[0], x + 70, 25, 14, '#9a5b13', 'center');
+      if (i === 3) {
+        text(ctx, b[1], x + 70, 45, 25, '#9a3412', 'center');
+        text(ctx, b[3] + (live >= target ? ' ✓' : ''), x + 70, 62, 13,
+          live >= target ? '#1e7a46' : '#9a5b13', 'center');
+      } else if (b[3]) {
+        ctx.font = '800 24px "Trebuchet MS", Verdana, sans-serif';
         var vw = ctx.measureText(b[1]).width;
-        ctx.font = '800 15px "Trebuchet MS", Verdana, sans-serif';
+        ctx.font = '800 13px "Trebuchet MS", Verdana, sans-serif';
         var pw = ctx.measureText(b[3]).width;
-        text(ctx, b[1], x + 82 - (vw + pw + 7) / 2, 50, 27, INK, 'left');
-        text(ctx, b[3], x + 82 - (vw + pw + 7) / 2 + vw + 7, 53, 15, '#9a5b13', 'left');
+        text(ctx, b[1], x + 70 - (vw + pw + 6) / 2, 48, 24, INK, 'left');
+        text(ctx, b[3], x + 70 - (vw + pw + 6) / 2 + vw + 6, 51, 13, '#9a5b13', 'left');
       } else {
-        text(ctx, b[1], x + 82, 50, 30, INK, 'center');
+        text(ctx, b[1], x + 70, 48, 28, INK, 'center');
       }
       if (b[2] === null) {
-        // current star pace if the run ended right now
-        drawStars(ctx, x + 82, 70, PP.starsFor(level, state.time, state.moves, mode), 6.5);
-      } else {
-        drawParBar(ctx, x + 16, 66, 132, b[2]);
-      }
+        drawStars(ctx, x + 70, 70, PP.starsFor(level, state.time, state.moves, mode), 6.5);
+      } else drawParBar(ctx, x + 14, i < 3 ? 66 : 70, 112, b[2]);
     });
-    text(ctx, state.layout.level.title + ' · ' + state.layout.level.local,
-      1258, 30, 17, 'rgba(61,36,8,0.85)', 'right');
+    text(ctx, level.title + ' · ' + TOD[state.levelIdx],
+      1258, 30, 15.5, 'rgba(61,36,8,0.88)', 'right');
     var modeColors = { santai: '#1e9e57', pasar: '#7c4a21', rush: '#c0392b' };
     var modePills = { santai: 'MODE: SANTAI · EASY',
       pasar: 'MODE: PASAR PAGI · NORMAL', rush: 'MODE: MORNING RUSH · SCORE ×2' };
@@ -227,13 +238,23 @@
     rr(ctx, x + 1.3, y + 1.3, tile - 2.6, tile - 2.6, 4); ctx.stroke();
   }
 
-  // Plain pale aisle: unexplored warm sand, explored cream, walked gold.
   function drawFloor(ctx, x, y, tile, cx, cy, state) {
     var key = cx + ',' + cy;
     var walked = state && state.trail && state.trail[key];
     var explored = state && state.explored && state.explored[key];
-    ctx.fillStyle = walked ? '#ffedb8' : explored ? '#fff6dd' : '#f0dcb2';
+    var idx = state ? state.levelIdx : 7;
+    var pal = idx < 3 ? ['#ffd9a8', '#ffe8c8', '#f2c894']
+      : idx === 5 ? ['#e8e2cc', '#f2ecd8', '#d8d2ba']
+      : idx > 8 ? ['#fff3c4', '#fffbe8', '#f5e3ac']
+      : ['#ffedb8', '#fff6dd', '#f0dcb2'];
+    ctx.fillStyle = walked ? pal[0] : explored ? pal[1] : pal[2];
     ctx.fillRect(x, y, tile, tile);
+    if (idx === 5 && hash(cx, cy, 21) > 0.8) { // drizzle puddles
+      ctx.fillStyle = 'rgba(120,170,220,0.5)'; ctx.beginPath();
+      ctx.ellipse(x + tile * 0.5, y + tile * 0.62, tile * 0.34, tile * 0.15, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath();
+      ctx.ellipse(x + tile * 0.4, y + tile * 0.58, tile * 0.14, tile * 0.05, 0, 0, 7); ctx.fill();
+    }
     ctx.strokeStyle = 'rgba(170,115,50,0.12)'; ctx.lineWidth = 1;
     ctx.strokeRect(x + 0.5, y + 0.5, tile - 1, tile - 1);
   }
@@ -384,13 +405,13 @@
       ctx.fillRect(lx + sway - tile * 0.02, y + tile * 0.61, tile * 0.04, tile * 0.09);
     });
     var label = open ? 'EXIT OPEN!' : 'GATE';
-    var bw = Math.max(tile * 2.1, open ? 128 : 92);
+    var bw = Math.max(tile * 2.1, open ? 152 : 92);
     var bx = Math.min(Math.max(cx - bw / 2, geo.ox + 2), geo.ox + state.layout.cols * tile - bw - 2);
     var by = Math.max(geo.oy + 2, y - tile * 0.78 - 30);
     ctx.fillStyle = open ? '#1e9e57' : '#c0392b';
     rr(ctx, bx, by, bw, 34, 9); ctx.fill();
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke();
-    text(ctx, label, bx + bw / 2, by + 18, open ? 21 : 24, '#ffffff', 'center');
+    text(ctx, label, bx + bw / 2, by + 18, 24, '#ffffff', 'center');
   }
 
   // The shopper, drawn last and larger than one tile so she pops even in
@@ -399,7 +420,7 @@
     var cx = geo.ox + (p.px + 0.5) * tile;
     var cy = geo.oy + (p.py + 0.5) * tile;
     var bob = p.moving ? Math.abs(Math.sin(now / 70)) * tile * 0.07 : Math.sin(now / 480) * tile * 0.02;
-    var r = tile * 0.6;
+    var r = tile * 0.78; // 1.3x: readable on the densest boards
     ctx.fillStyle = 'rgba(255,255,255,0.38)';
     ctx.beginPath(); ctx.arc(cx, cy - bob, r * 1.34, 0, 7); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.62)';
@@ -480,7 +501,8 @@
       ctx.strokeStyle = '#d9a400'; ctx.lineWidth = 2; ctx.stroke();
       PP.drawIngredient(ctx, it.id, ix, iy, r * 0.29);
     });
-    boardPill(ctx, 'YOU', cx, cy - bob - r * 1.94, Math.max(13, tile * 0.36),
+    boardPill(ctx, 'YOU', cx,
+      Math.max(geo.oy + 15, cy - bob - r * 1.82), Math.max(14, tile * 0.4),
       '#e63946', '#ffffff', geo, state.layout);
   }
 
@@ -662,16 +684,15 @@
     var cx = geo.ox + (cat.px + 0.5) * tile;
     var cy = geo.oy + (cat.py + 0.62) * tile;
     ctx.fillStyle = 'rgba(255,255,255,0.42)';
-    ctx.beginPath(); ctx.arc(cx, cy - tile * 0.08, tile * 0.56, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy - tile * 0.08, tile * 0.73, 0, 7); ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.arc(cx, cy - tile * 0.08, tile * 0.56, 0, 7); ctx.stroke();
-    drawCatShape(ctx, cx, cy, tile * 0.45, cat.dir, cat.sitting, now);
-    var tagY = Math.min(cy + tile * 0.8, geo.oy + state.layout.rows * tile - 13);
-    boardPill(ctx, 'MIMI', cx, tagY, Math.max(12.5, Math.min(16.5, tile * 0.38)),
+    ctx.beginPath(); ctx.arc(cx, cy - tile * 0.08, tile * 0.73, 0, 7); ctx.stroke();
+    drawCatShape(ctx, cx, cy, tile * 0.585, cat.dir, cat.sitting, now);
+    var tagY = Math.min(cy + tile * 1.02, geo.oy + state.layout.rows * tile - 14);
+    boardPill(ctx, 'MIMI', cx, tagY, Math.max(13.5, Math.min(17.5, tile * 0.42)),
       '#0f766e', '#ffffff', geo, state.layout);
   }
 
-  // ---- ambient market life: shoppers, pigeons, pennants, pots ----------
   var NPC_PALETTES = [
     ['#7a8b6f', '#4e6445', '#e8b48c'], ['#6d7ea8', '#46557c', '#c98a5a'],
     ['#a87a8a', '#7c5264', '#8a5a3b'], ['#96865f', '#6b5d3f', '#f2c094'],
@@ -925,7 +946,6 @@
     ctx.beginPath(); ctx.arc(cx + r * 1.26, cy - r * 0.88 + peck, r * 0.09, 0, 7); ctx.fill();
   }
 
-  // Terracotta pots with leafy greens tucked at stall corners.
   function drawPlants(ctx, layout, geo) {
     var tile = geo.tile;
     for (var y = 0; y < layout.rows; y++) for (var x = 0; x < layout.cols; x++) {
@@ -986,7 +1006,6 @@
     });
   }
 
-  // Four-point sparkle star, used around the ingredients still to find.
   function drawSparkle(ctx, cx, cy, r, color) {
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -1021,13 +1040,13 @@
     var pcx = geo.ox + (state.player.px + 0.5) * tile;
     var pcy = geo.oy + (state.player.py + 0.5) * tile;
     var px = -uy, py = ux;
-    var orbit = tile * (1.3 + Math.sin(now / 300) * 0.07);
-    var side = tile * 1.02;
+    var orbit = tile * (1.55 + Math.sin(now / 300) * 0.07);
+    var side = tile * 1.18;
     var size = Math.max(15, tile * 0.44) * (1 + Math.sin(now / 220) * 0.1);
     var youCx = Math.min(Math.max(pcx, geo.ox + 34),
       geo.ox + layout.cols * tile - 34);
-    var youCy = pcy - tile * 0.6 * 1.94;
-    var youHalfW = tile * 0.66, youHalfH = tile * 0.36;
+    var youCy = Math.max(geo.oy + 15, pcy - tile * 0.78 * 1.82);
+    var youHalfW = tile * 0.72, youHalfH = tile * 0.42;
     function clearOfYou(x, y, clearance) {
       if (Math.abs(x - youCx) < youHalfW + clearance &&
           Math.abs(y - youCy) < youHalfH + clearance) {
@@ -1057,6 +1076,13 @@
     var labelHalf = (ctx.measureText(label).width + 16) / 2;
     var labelAt = clearOfYou(ax + ux * (size + 15), ay + uy * (size + 15),
       Math.max(labelHalf, labelSize));
+    var catCx = geo.ox + (state.cat.px + 0.5) * tile;
+    var catCy = geo.oy + (state.cat.py + 0.62) * tile + tile * 1.02;
+    if (Math.abs(labelAt[0] - catCx) < labelHalf + tile * 0.75 &&
+        Math.abs(labelAt[1] - catCy) < tile * 0.55) {
+      labelAt[0] = catCx + (labelAt[0] >= catCx ? 1 : -1) * (labelHalf + tile * 0.8);
+      labelAt = clearOfYou(labelAt[0], labelAt[1], Math.max(labelHalf, labelSize));
+    }
     boardPill(ctx, label, labelAt[0], labelAt[1], labelSize,
       toGate ? '#1e9e57' : '#ffd60a', toGate ? '#ffffff' : INK, geo, layout);
   }
@@ -1112,8 +1138,8 @@
     ctx.font = '800 ' + size + 'px "Trebuchet MS", Verdana, sans-serif';
     var w = ctx.measureText(label).width + tile * 0.95, h = size * 1.9;
     var bx = catCx - w / 2 + (state.player.px >= state.cat.px ? -tile * 0.85 : tile * 0.85);
-    var by = catCy - tile * 2.15 - h;
-    if (by < geo.oy + 40) by = catCy + tile * 0.95;
+    var by = catCy - tile * 2.5 - h;
+    if (by < geo.oy + 40) by = catCy + tile * 1.25;
     bx = Math.min(Math.max(bx, geo.ox + 6), geo.ox + layout.cols * tile - w - 6);
     by = Math.min(Math.max(by, geo.oy + 40), geo.oy + layout.rows * tile - h - 6);
     ctx.fillStyle = 'rgba(90,45,0,0.18)';
@@ -1126,12 +1152,12 @@
     ctx.beginPath();
     ctx.moveTo(tailX - 9, tailDown ? by + h - 2 : by + 2);
     ctx.lineTo(tailX + 9, tailDown ? by + h - 2 : by + 2);
-    ctx.lineTo(catCx, tailDown ? catCy - tile * 0.62 : catCy + tile * 0.8);
+    ctx.lineTo(catCx, tailDown ? catCy - tile * 0.85 : catCy + tile * 1.05);
     ctx.closePath(); ctx.fill();
     ctx.strokeStyle = '#0f766e'; ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.moveTo(tailX - 9, tailDown ? by + h - 3 : by + 3);
-    ctx.lineTo(catCx, tailDown ? catCy - tile * 0.62 : catCy + tile * 0.8);
+    ctx.lineTo(catCx, tailDown ? catCy - tile * 0.85 : catCy + tile * 1.05);
     ctx.lineTo(tailX + 9, tailDown ? by + h - 3 : by + 3);
     ctx.stroke();
     PP.drawIngredient(ctx, target.id, bx + tile * 0.42, by + h / 2, tile * 0.3);
@@ -1372,6 +1398,20 @@
       drawHintArrow(ctx, state, geo, now);
     }
     drawSniffBubble(ctx, state, geo, now);
+    if (layout.level.rain) { // drizzle: bright streaks over the aisles
+      ctx.save(); ctx.beginPath();
+      ctx.rect(geo.ox, geo.oy, layout.cols * tile, layout.rows * tile); ctx.clip();
+      ctx.strokeStyle = 'rgba(90,150,210,0.55)';
+      ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.beginPath();
+      for (var ri = 0; ri < 110; ri++) {
+        var rx = geo.ox + (hash(ri, 7, 3) * layout.cols * tile + now * 0.16) % (layout.cols * tile);
+        var ry = geo.oy + (hash(ri, 13, 5) * layout.rows * tile + now * 0.55) % (layout.rows * tile);
+        ctx.moveTo(rx, ry); ctx.lineTo(rx - 5, ry + 17);
+      }
+      ctx.stroke(); ctx.restore();
+      boardPill(ctx, '☂ DRIZZLE', geo.ox + layout.cols * tile - 74,
+        geo.oy + 24, 15, '#4361ee', '#ffffff', geo, layout);
+    }
     for (var b = 0; b < 16; b++) {
       var fx = geo.ox + (b + 0.5) * (layout.cols * tile / 16);
       var fy = geo.oy - 4 + Math.sin(now / 500 + b) * 2;
@@ -1806,34 +1846,40 @@
       var current = i === state.levelIdx;
       var stars = state.medals[i] || 0;
       ctx.fillStyle = current ? '#fff3c4' : stars ? '#e2f7e6' : '#ffffff';
-      rr(ctx, x, y, 228, 128, 16); ctx.fill();
+      rr(ctx, x, y, 228, 134, 16); ctx.fill();
+      ctx.fillStyle = level.sky[0]; rr(ctx, x + 10, y + 5, 208, 7, 3.5); ctx.fill();
+      ctx.fillStyle = level.rain ? '#7aa7cc' : '#ffd60a';
+      ctx.beginPath();
+      ctx.arc(x + 18 + level.sun * 192, y + 8.5, 5, 0, 7); ctx.fill();
       ctx.strokeStyle = current ? '#e63946' : stars ? '#1e9e57' : '#d9b380';
       ctx.lineWidth = current ? 4 : 2.5; ctx.stroke();
       pill(ctx, String(i + 1), x + 30, y + 26, 19,
         current ? '#e63946' : '#7c4a21', '#ffffff');
       text(ctx, level.title, x + 58, y + 26, 19, INK);
-      text(ctx, level.local, x + 18, y + 54, 15, '#9a5b13', 'left', 700);
+      text(ctx, level.local + ' · ' + TOD[i].slice(0, 5) +
+        (level.rain ? ' DRIZZLE' : ''), x + 18, y + 54, 14.5, '#9a5b13', 'left', 700);
       var tag = level.patrol ? 'PATROL +5s' : level.lever ? 'CART LEVER' :
         level.key ? 'ALLEY KEY' : 'SPILL +3s';
-      pill(ctx, tag, x + 228 - 56, y + 106, 12.5,
+      pill(ctx, tag, x + 66, y + 120, 12,
         level.patrol ? '#c0392b' : '#4361ee', '#ffffff');
       text(ctx, level.items.length + ' items · PAR ' + formatTime(level.parTime) +
         ' · ' + level.cols + '×' + level.rows, x + 18, y + 80, 14.5, '#7c4a21', 'left', 700);
-      drawStars(ctx, x + 52, y + 106, stars, 13);
+      drawStars(ctx, x + 52, y + 98, stars, 13);
       text(ctx, current ? 'YOU ARE HERE' : stars ? 'MEDAL BANKED' : 'NOT YET',
-        x + 96, y + 106, 13.5, current ? '#c0392b' : stars ? '#1e7a46' : '#b09a72');
-      PP.buttons.push({ id: 'level-' + i, x: x, y: y, w: 228, h: 128 });
+        x + 96, y + 98, 13.5, current ? '#c0392b' : stars ? '#1e7a46' : '#b09a72');
+      PP.buttons.push({ id: 'level-' + i, x: x, y: y, w: 228, h: 134 });
     });
     bigButton(ctx, 'mapback', cx, p.y + 612, 320, '◀  BACK', '#4361ee');
   }
 
-  // Morning light: warm sun glow, soft rays, whisper of vignette.
   function drawMorningLight(ctx, state, now) {
     var level = state.layout.level;
     var sunX = 90 + level.sun * 1060, sunY = 62 - level.sun * 34;
     ctx.save();
     var glow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, 560);
-    glow.addColorStop(0, 'rgba(255,224,130,0.20)');
+    glow.addColorStop(0, level.rain ? 'rgba(190,210,230,0.10)'
+      : state.levelIdx < 3 ? 'rgba(255,170,90,0.26)'
+      : state.levelIdx > 8 ? 'rgba(255,240,170,0.16)' : 'rgba(255,224,130,0.20)');
     glow.addColorStop(1, 'rgba(255,224,130,0)');
     ctx.fillStyle = glow; ctx.fillRect(0, 0, PP.VIEW.W, PP.VIEW.H);
     var lean = level.sun < 0.5 ? 0.42 : -0.42;
@@ -1858,7 +1904,6 @@
     ctx.restore();
   }
 
-  // One frame: sky + HUD, maze, panel, then any screen overlay.
   PP.render = function (ctx, state, now) {
     PP.buttons = [];
     ctx.fillStyle = '#ffe9b8';
