@@ -1,5 +1,4 @@
 // audio.js — every Pasar Pagi sound is synthesised live with WebAudio:
-// market birdsong ambience, a soft gamelan-ish pluck loop, and game feedback.
 (function () {
   'use strict';
   var PP = window.PP = window.PP || {};

@@ -1,4 +1,4 @@
-# Pasar Pagi: Basket Run
+# Pasar Pagi: 12 mornings, combo ×3, patrol carts +5s, 1 cat
 
 [![make.fun bounty](https://make.fun/badge/best-maze-game-20261212-1200.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
 [![rank](https://make.fun/badge/best-maze-game-20261212-1200/banakaba619-pecut/pasar-pagi-maze/rank.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
@@ -35,19 +35,38 @@ cat, trots along behind you the whole way and sits down when you stop.
 - **Mimi sniffs:** pause in an aisle and Mimi the market cat sits, lifts
   her nose and points at the nearest missing ingredient — in Morning Rush
   she is your only guide.
-- **R** restart · **P** / Esc pause · **M** mute · **Enter** start / next.
+- **Patrol cart (morning 7+):** a red gerobak loops a dashed red route —
+  touch it and it costs **+5 seconds**. The route is always drawn, so it
+  is fair to dodge.
+- **Freshness:** the basket drains while the list is open; every pickup
+  refills it, and hitting 0 costs **+5 seconds**.
+- **L** 12-mornings map · **R** restart · **P** / Esc pause · **M** mute ·
+  **Enter** start / next.
 
-## Four mornings
+## Twelve mornings
 
 1. **First Light** — 3 ingredients, learn the aisles, dodge the chili spills.
-2. **Alley Key** — find the golden key to open a shortcut gate; more spills.
-3. **Cart Jam** — a cart lever rolls the gerobak blockers between aisles,
-   changing your route.
-4. **Market Rush** — the biggest market, longest list, most spills.
+2. **Chili Lane** — longer list, more spills.
+3. **Alley Key** — find the golden key to open a shortcut gate.
+4. **Shortcut Row** — five ingredients, tighter aisles.
+5. **Cart Jam** — a cart lever rolls the gerobak blockers between aisles.
+6. **Lever Alley** — six ingredients, carts and key together.
+7. **Patrol Morning** — the patrol cart starts its dashed red loop (+5s).
+8. **Basket Rush** — three blocking carts plus the patrol.
+9. **Quest Market** — seven ingredients; the vendor quest is a real detour.
+10. **Combo Corner** — chain pickups fast or freshness bites.
+11. **Dawn Deadline** — the widest aisles yet, nine spills.
+12. **Grand Pasar** — the biggest market, longest list, most spills.
+
+The **12 MORNINGS** map (title, pause, win, or **L**) shows every morning
+with its par, list size, signature system and the stars banked there;
+click any morning to play it.
 
 Every level is seeded and proven solvable before it is served, in every
 difficulty mode: all ingredients, the quest treat, the key, the lever and
-the gate stay reachable in both cart arrangements. All art and sound (WebAudio birdsong and plucked market music)
+the gate stay reachable with the shortcut shut or open and in both cart
+arrangements, and every patrol route is a real aisle loop that never
+blocks a tile. All art and sound (WebAudio birdsong and plucked market music)
 are procedural and original; the game runs fully offline with no network
 requests.
 

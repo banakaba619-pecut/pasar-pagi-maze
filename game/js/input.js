@@ -1,6 +1,4 @@
 // input.js — keyboard, mouse and touch for Pasar Pagi.
-// Arrows/WASD walk, clicking a tile pathfinds there, buttons are canvas regions
-// registered by the renderer each frame.
 (function () {
   'use strict';
   var PP = window.PP = window.PP || {};
@@ -31,6 +29,7 @@
       else if (ev.code === 'Enter' || ev.code === 'Space') { ev.preventDefault(); game.confirm(); }
       else if (ev.code === 'KeyR') game.restart();
       else if (ev.code === 'KeyM') game.toggleMute();
+      else if (ev.code === 'KeyL') game.toggleMap();
       else if (ev.code === 'KeyP' || ev.code === 'Escape') game.togglePause();
     });
     window.addEventListener('keyup', function (ev) {

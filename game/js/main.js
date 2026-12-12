@@ -1,5 +1,4 @@
 // main.js — Pasar Pagi game state and rules: walk the aisles, fill the basket,
-// open the gate. Rendering, layout, sound and input live in their own files.
 (function () {
   'use strict';
   var PP = window.PP;
@@ -10,7 +9,6 @@
     screen: 'title', levelIdx: 0, layout: null,
     player: { x: 1, y: 1, px: 1, py: 1, dir: [1, 0], moving: false },
     // Mimi, the market cat: trails a tile behind along the shopper's
-    // actual path, sits when she stops. No collision.
     cat: { px: 1.55, py: 1.3, dir: 1, sitting: true, moving: false },
     catTrail: [],
     time: 0, moves: 0, charted: 0, explored: {}, trail: {}, route: [],
@@ -20,11 +18,13 @@
     totalScore: 0, totalStars: 0, lastScore: 0, lastStars: 0,
     leverCooldown: 0, slowUntil: 0, started: false,
     // Difficulty mode (title screen), combo chain, vendor quest bonus and
-    // Mimi's sniff hint — the four systems layered over the core maze.
     mode: 'pasar',
     comboCount: 0, comboMult: 1, comboUntil: 0, comboBonus: 0, bestCombo: 1,
     questBonus: 0,
-    sniffUntil: 0, nextSniffAt: 0, sniffTarget: null
+    sniffUntil: 0, nextSniffAt: 0, sniffTarget: null,
+    // patrol cart clock/hits, basket freshness, campaign medals (stars
+    patrolClock: 0, patrolHits: 0, patrolCooldownUntil: 0,
+    fresh: 100, freshHits: 0, medals: [], mapFrom: 'title'
   };
   var STEP_MS = 118;
   var COMBO_WINDOW = 12000; // ms between pickups to keep the chain alive
@@ -94,7 +94,6 @@
   }
 
   // Mimi's spot: 1.3 tiles behind, measured along the walked path, so
-  // she rounds corners through aisles instead of cutting through stalls.
   function catTarget() {
     var pts = state.catTrail.concat([[state.player.px, state.player.py]]);
     var remaining = 1.3;
@@ -166,6 +165,8 @@
     state.comboCount = 0; state.comboMult = 1; state.comboUntil = 0;
     state.comboBonus = 0; state.bestCombo = 1; state.questBonus = 0;
     state.sniffUntil = 0; state.sniffTarget = null;
+    state.patrolClock = 0; state.patrolHits = 0; state.patrolCooldownUntil = 0;
+    state.fresh = 100; state.freshHits = 0;
     state.nextSniffAt = performance.now() + 14000;
     if (!keepTotals) { state.totalScore = 0; state.totalStars = 0; }
     chartAround(s[0], s[1]);
@@ -186,12 +187,12 @@
       if (!it.got && it.x === x && it.y === y) {
         it.got = true;
         // Combo chain: another ingredient inside the window raises the
-        // multiplier (×2, then ×3) and banks a bonus; dawdle and it resets.
         var nowMs = performance.now();
         state.comboCount = nowMs < state.comboUntil ? state.comboCount + 1 : 1;
         state.comboMult = Math.min(3, state.comboCount);
         state.bestCombo = Math.max(state.bestCombo, state.comboMult);
         state.comboUntil = nowMs + COMBO_WINDOW;
+        state.fresh = Math.min(100, state.fresh + 28); // pickups refresh
         var comboGain = (state.comboMult - 1) * 100;
         state.comboBonus += comboGain;
         var c = tileCentre(x, y);
@@ -218,6 +219,7 @@
     if (layout.quest && !layout.quest.got &&
         layout.quest.x === x && layout.quest.y === y) {
       layout.quest.got = true;
+      state.fresh = Math.min(100, state.fresh + 28);
       state.questBonus = layout.quest.bonus;
       var qc = tileCentre(x, y);
       burst(qc[0], qc[1], ['#ffb703', '#ef476f', '#ffffff', '#ffd60a'], 44);
@@ -258,6 +260,46 @@
     if (state.gateOpen && x === layout.gate[0] && y === layout.gate[1]) winLevel();
   }
 
+  // Patrol cart position: ping-pong along its fixed route at a steady
+  function patrolPos() {
+    var patrol = state.layout.patrol;
+    if (!patrol) return null;
+    var route = patrol.route, span = route.length - 1;
+    var d = (state.patrolClock * patrol.speed) % (span * 2);
+    if (d > span) d = span * 2 - d;
+    var i = Math.min(span - 1, Math.floor(d)), t = d - i;
+    return [route[i][0] + (route[i + 1][0] - route[i][0]) * t,
+            route[i][1] + (route[i + 1][1] - route[i][1]) * t];
+  }
+  PP.patrolPos = patrolPos;
+
+  // Visible pressure, both costs explicit in seconds: touching the patrol
+  function updatePressure(dt, now) {
+    if (!state.started || state.screen !== 'play') return;
+    state.patrolClock += dt;
+    var pos = patrolPos();
+    if (pos && now > state.patrolCooldownUntil &&
+        Math.hypot(pos[0] - state.player.px, pos[1] - state.player.py) < 0.62) {
+      state.time += 5;
+      state.patrolHits++;
+      state.patrolCooldownUntil = now + 4000;
+      var c = tileCentre(Math.round(pos[0]), Math.round(pos[1]));
+      burst(c[0], c[1], ['#e63946', '#ffd60a', '#ffffff'], 34);
+      PP.Audio.spill();
+      say('PATROL CART! +5s — mind the dashed red route.', 3000);
+    }
+    if (!state.gateOpen) {
+      state.fresh -= dt * 0.9;
+      if (state.fresh <= 0) {
+        state.time += 5;
+        state.freshHits++;
+        state.fresh = 45;
+        PP.Audio.spill();
+        say('Basket wilted! +5s — pickups refill FRESHNESS.', 3000);
+      }
+    }
+  }
+
   function winLevel() {
     var level = state.layout.level;
     state.lastStars = PP.starsFor(level, state.time, state.moves, mode());
@@ -265,6 +307,8 @@
       mode(), state.comboBonus + state.questBonus);
     state.totalScore += state.lastScore;
     state.totalStars += state.lastStars;
+    state.medals[state.levelIdx] =
+      Math.max(state.medals[state.levelIdx] || 0, state.lastStars);
     state.screen = 'win';
     state.path = []; state.heldDir = null;
     PP.Audio.win();
@@ -317,7 +361,6 @@
   }
 
   // Mimi's sniff hint: pause in an aisle and she sits, nose up, pointing
-  // at the nearest missing ingredient. In Rush she is your only guide.
   function updateSniff(now) {
     if (state.screen !== 'play' || !state.started) return;
     if (now < state.sniffUntil) {
@@ -356,6 +399,7 @@
     }
     if (state.screen === 'play') {
       if (state.started) state.time += dt;
+      updatePressure(dt, now);
       var p = state.player;
       if (state.stepTo) {
         var stepMs = now < state.slowUntil ? STEP_MS * 1.9 : STEP_MS;
@@ -409,6 +453,14 @@
       else if (state.screen === 'win') game.pressButton(
         state.levelIdx === PP.LEVELS.length - 1 ? 'again' : 'next');
       else if (state.screen === 'pause') state.screen = 'play';
+      else if (state.screen === 'map') state.screen = state.mapFrom;
+    },
+    toggleMap: function () {
+      if (state.screen === 'map') state.screen = state.mapFrom;
+      else if (state.screen !== 'play') {
+        state.mapFrom = state.screen; state.screen = 'map';
+      } else { state.mapFrom = 'pause'; state.screen = 'map'; }
+      PP.Audio.click();
     },
     restart: function () {
       if (state.screen === 'title') return;
@@ -420,6 +472,7 @@
     togglePause: function () {
       if (state.screen === 'play') state.screen = 'pause';
       else if (state.screen === 'pause') state.screen = 'play';
+      else if (state.screen === 'map') state.screen = state.mapFrom;
     },
     pressButton: function (id) {
       PP.Audio.unlock(); PP.Audio.startAmbience(); PP.Audio.click();
@@ -432,6 +485,11 @@
       else if (id === 'next') { loadLevel(state.levelIdx + 1, true); state.screen = 'play'; }
       else if (id === 'replay') { loadLevel(state.levelIdx, true); state.screen = 'play'; }
       else if (id === 'again') { loadLevel(0, false); state.screen = 'play'; }
+      else if (id === 'map') game.toggleMap();
+      else if (id === 'mapback') state.screen = state.mapFrom;
+      else if (id.indexOf('level-') === 0) {
+        loadLevel(Number(id.slice(6)), true); state.screen = 'play';
+      }
     },
     clickTile: function (px, py) {
       if (state.screen !== 'play') return;
@@ -465,8 +523,6 @@
   PP.attachInput(canvas, game);
 
   // ---- deterministic screenshot scenarios (?shot=cover|title|tool|win) ----
-  // Each one plays the real game logic along real paths, then freezes a state
-  // worth photographing. No compositing: the canvas renders itself.
   function walkPathTo(tx, ty) {
     var layout = state.layout;
     var blocked = blockedCells();
@@ -493,23 +549,80 @@
     return true;
   }
 
+  // Greedy nearest-neighbour tour through real paths (shot scenarios and
+  function greedyTour(count, withQuest, firstIdx) {
+    var layout = state.layout;
+    if (layout.keyCell && !layout.keyCell.got) {
+      walkPathTo(layout.keyCell.x, layout.keyCell.y);
+    }
+    if (firstIdx !== undefined && layout.items[firstIdx] &&
+        !layout.items[firstIdx].got && collected() < count) {
+      walkPathTo(layout.items[firstIdx].x, layout.items[firstIdx].y);
+    }
+    if (withQuest === true && layout.quest && !layout.quest.got) {
+      walkPathTo(layout.quest.x, layout.quest.y);
+    }
+    while (collected() < count) {
+      if (withQuest === 2 && collected() >= 2 && layout.quest &&
+          !layout.quest.got) {
+        walkPathTo(layout.quest.x, layout.quest.y);
+      }
+      var best = null, bestD = Infinity;
+      layout.items.forEach(function (it) {
+        if (it.got) return;
+        var d = Math.abs(it.x - state.player.x) + Math.abs(it.y - state.player.y);
+        if (d < bestD) { bestD = d; best = it; }
+      });
+      if (!best || !walkPathTo(best.x, best.y)) break;
+    }
+    return layout.items.filter(function (it) { return !it.got; })[0] || null;
+  }
+  // Park the patrol cart a readable distance from the shopper: scan its
+  function framePatrol() {
+    if (!state.layout.patrol) return;
+    var best = null;
+    for (var t = 0; t < 90; t += 0.4) {
+      state.patrolClock = t;
+      var pos = patrolPos();
+      var d = Math.hypot(pos[0] - state.player.x, pos[1] - state.player.y);
+      var dg = Math.hypot(pos[0] - state.layout.gate[0], pos[1] - state.layout.gate[1]);
+      var score = Math.abs(d - 6.5) * 2 + (pos[1] < 3 ? 8 : 0) +
+        Math.max(0, 5 - dg) * 6;
+      if (!best || score < best.score) best = { t: t, score: score };
+    }
+    state.patrolClock = best.t;
+  }
+  function finishShot(time, fresh, msg) {
+    state.time = time;
+    state.fresh = fresh;
+    framePatrol();
+    snapCat();
+    say(msg, 60000);
+  }
+
   function applyShotScenario(name) {
     if (name === 'title') { loadLevel(0, false); state.screen = 'title'; return; }
+    if (name === 'map') {
+      // Campaign map after seven mornings banked, morning 8 in progress.
+      loadLevel(7, false); state.screen = 'map'; state.mapFrom = 'title';
+      state.medals = [3, 3, 2, 3, 2, 3, 2];
+      state.totalStars = 18; state.totalScore = 14850;
+      return;
+    }
     if (name === 'cover') {
-      // Genuine mid-run cover on level 3 (denser maze, 5-item list, key +
-      // lever + carts all real): key taken, 4 of 5 in the basket, combo
-      // live, heading for the last ingredient. Every order/partial-walk
-      // is really played through onEnterCell, then scored for framing.
-      function playCover(order, steps) {
-        loadLevel(2, false); state.screen = 'play';
-        var layout = state.layout, items = layout.items;
-        if (layout.keyCell) walkPathTo(layout.keyCell.x, layout.keyCell.y);
-        order.slice(0, 4).forEach(function (n) { walkPathTo(items[n].x, items[n].y); });
-        var last = items[order[4]];
+      // Genuine mid-run cover on morning 8 of 12 (patrol cart, lever,
+      var best = null;
+      [undefined, 0, 1, 2, 3, 4, 5].forEach(function (firstIdx) {
+      [true, 2].forEach(function (questMode) {
+      [0, 3, 6, 9, 12].forEach(function (steps) {
+        loadLevel(7, false); state.screen = 'play';
+        var last = greedyTour(5, questMode, firstIdx);
+        if (!last || collected() !== 5) return;
+        var layout = state.layout;
         var path = PP.findPath(layout.wall, layout.cols, layout.rows,
           state.player.x, state.player.y, last.x, last.y, blockedCells());
         if (path) {
-          path.slice(0, Math.min(steps, Math.max(0, path.length - 5))).forEach(function (c) {
+          path.slice(0, Math.min(steps, Math.max(0, path.length - 4))).forEach(function (c) {
             state.player.dir = [Math.sign(c[0] - state.player.x), Math.sign(c[1] - state.player.y)];
             state.player.x = c[0]; state.player.y = c[1];
             state.player.px = c[0]; state.player.py = c[1];
@@ -517,102 +630,81 @@
             state.moves++; onEnterCell(c[0], c[1]);
           });
         }
-        snapCat();
-        return last;
-      }
-      var orders = [];
-      (function permute(rest, acc) {
-        if (!rest.length) { orders.push(acc); return; }
-        rest.forEach(function (n, i) {
-          permute(rest.slice(0, i).concat(rest.slice(i + 1)), acc.concat(n));
-        });
-      })([0, 1, 2, 3, 4], []);
-      var best = null;
-      orders.forEach(function (order) {
-        [0, 4, 8].forEach(function (steps) {
-          var last = playCover(order, steps);
-          if (collected() !== 4 || last.got || !state.hasKey) return;
-          var layout = state.layout, p = state.player;
-          var dLast = Math.hypot(last.x - p.x, last.y - p.y);
-          var dGate = Math.hypot(layout.gate[0] - p.x, layout.gate[1] - p.y);
-          var hitSpills = layout.spills.filter(function (sp) { return sp.hit; }).length;
-          var clearSpill = layout.spills.some(function (sp) {
-            return !sp.hit && Math.hypot(sp.x - p.x, sp.y - p.y) >= 3 &&
-              Math.hypot(sp.x - layout.gate[0], sp.y - layout.gate[1]) >= 2.5;
-          });
-          var quest = layout.quest;
-          var dQuest = quest && !quest.got ? Math.hypot(quest.x - p.x, quest.y - p.y) : 6;
-          var score = Math.abs(state.charted - 70) * 1.4 + state.moves * 0.08 +
-            Math.max(0, 5.5 - dLast) * 10 + Math.max(0, dLast - 12) * 6 +
-            Math.max(0, 5 - dGate) * 8 + Math.max(0, dGate - 15) * 4 +
-            Math.max(0, p.x - (layout.cols - 5)) * 12 +
-            Math.max(0, p.y - (layout.rows - 4)) * 12 +
-            Math.max(0, 6 - p.x) * 16 + Math.max(0, 6 - p.y) * 20 +
-            hitSpills * 4 + (clearSpill ? 0 : 26) +
-            Math.max(0, 3.5 - dQuest) * 12 + Math.max(0, dQuest - 10) * 2;
-          if (!best || score < best.score) best = { order: order, steps: steps, score: score };
-        });
+        if (collected() !== 5 || last.got || !state.hasKey) return;
+        var p = state.player;
+        var cx = layout.cols / 2, cy = layout.rows / 2;
+        var dLast = Math.hypot(last.x - p.x, last.y - p.y);
+        var dLever = layout.lever ?
+          Math.hypot(layout.lever.x - p.x, layout.lever.y - p.y) : 9;
+        var dGate = Math.hypot(layout.gate[0] - p.x, layout.gate[1] - p.y);
+        var score = Math.abs(p.x - cx) * 2.2 + Math.abs(p.y - cy) * 2.6 +
+          Math.abs(state.charted - 68) * 0.8 + state.moves * 0.03 +
+          Math.max(0, 4.5 - dLever) * 20 + Math.max(0, 7 - dGate) * 14 +
+          Math.max(0, 5 - dLast) * 9 + Math.max(0, dLast - 13) * 5 +
+          Math.max(0, 7 - p.y) * 30 + Math.max(0, p.y - (layout.rows - 6)) * 30 +
+          Math.max(0, 8 - p.x) * 22 + Math.max(0, p.x - (layout.cols - 9)) * 22 +
+          (state.questBonus ? 0 : 30);
+        if (!best || score < best.score) {
+          best = { steps: steps, firstIdx: firstIdx, questMode: questMode, score: score };
+        }
       });
-      var chosen = best || { order: [0, 1, 2, 3, 4], steps: 4 };
-      playCover(chosen.order, chosen.steps);
-      state.time = Math.round(state.moves * 0.6);
-      say(collected() + '/' + state.layout.items.length +
-        ' — ONE MORE OPENS THE GATE', 60000);
+      });
+      });
+      loadLevel(7, false); state.screen = 'play';
+      var lastItem = greedyTour(5, best ? best.questMode : true,
+        best ? best.firstIdx : undefined);
+      var lay = state.layout;
+      var pth = PP.findPath(lay.wall, lay.cols, lay.rows,
+        state.player.x, state.player.y, lastItem.x, lastItem.y, blockedCells());
+      if (pth && best) {
+        pth.slice(0, Math.min(best.steps, Math.max(0, pth.length - 4))).forEach(function (c) {
+          state.player.dir = [Math.sign(c[0] - state.player.x), Math.sign(c[1] - state.player.y)];
+          state.player.x = c[0]; state.player.y = c[1];
+          state.player.px = c[0]; state.player.py = c[1];
+          state.catTrail.push([c[0], c[1]]);
+          state.moves++; onEnterCell(c[0], c[1]);
+        });
+      }
+      state.medals = [3, 3, 2, 3, 2, 3, 2];
+      finishShot(Math.round(state.moves * 0.58), 62,
+        collected() + '/' + lay.items.length + ' — ONE MORE OPENS THE GATE');
       return;
     }
     if (name === 'tool') {
-      loadLevel(2, false); state.screen = 'play';
-      var l3 = state.layout;
-      walkPathTo(l3.items[0].x, l3.items[0].y);
-      walkPathTo(l3.keyCell.x, l3.keyCell.y);
-      walkPathTo(l3.items[1].x, l3.items[1].y);
-      if (l3.lever) {
-        // Stand two tiles from the lever (one if boxed in) so carts +
-        // lever + shortcut all read and the CART LEVER label stays clear
-        // of the YOU pill.
-        var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-        var stand = null;
-        for (var di = 0; di < dirs.length && !stand; di++) {
-          var far = [l3.lever.x + dirs[di][0] * 2, l3.lever.y + dirs[di][1] * 2];
-          var near = [l3.lever.x + dirs[di][0], l3.lever.y + dirs[di][1]];
-          if (isWalkable(far[0], far[1]) && isWalkable(near[0], near[1])) stand = far;
+      // Densest morning (12 of 12): key + lever + patrol + spills + tools,
+      // shopper mid-aisle heading for the next ingredient.
+      loadLevel(11, false); state.screen = 'play';
+      var nextItem = greedyTour(4, true);
+      if (nextItem) {
+        var tpath = PP.findPath(state.layout.wall, state.layout.cols,
+          state.layout.rows, state.player.x, state.player.y,
+          nextItem.x, nextItem.y, blockedCells());
+        if (tpath) {
+          tpath.slice(0, Math.min(7, Math.max(0, tpath.length - 5))).forEach(function (c) {
+            state.player.dir = [Math.sign(c[0] - state.player.x), Math.sign(c[1] - state.player.y)];
+            state.player.x = c[0]; state.player.y = c[1];
+            state.player.px = c[0]; state.player.py = c[1];
+            state.catTrail.push([c[0], c[1]]);
+            state.moves++; onEnterCell(c[0], c[1]);
+          });
         }
-        if (!stand) {
-          stand = dirs.map(function (d) {
-            return [l3.lever.x + d[0], l3.lever.y + d[1]];
-          }).filter(function (c) { return isWalkable(c[0], c[1]); })[0];
-        }
-        if (stand) walkPathTo(stand[0], stand[1]);
       }
-      state.time = 96;
-      say('Key found — SHORTCUT open! Mind the carts.', 60000);
+      state.medals = [3, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2];
+      finishShot(Math.round(state.moves * 0.58), 48,
+        'PATROL +5s — MIND THE DASHED RED ROUTE');
       return;
     }
     if (name === 'win') {
-      // Play the tidiest real route: try all ingredient orders, keep the best.
-      var idx = [0, 1, 2, 3], perms = [];
-      (function permute(rest, acc) {
-        if (!rest.length) { perms.push(acc); return; }
-        rest.forEach(function (n, i) {
-          permute(rest.slice(0, i).concat(rest.slice(i + 1)), acc.concat(n));
-        });
-      })(idx, []);
-      var bestOrder = perms[0], bestMoves = Infinity;
-      perms.forEach(function (order) {
-        loadLevel(1, false); state.screen = 'play';
-        var items = state.layout.items;
-        order.forEach(function (n) { walkPathTo(items[n].x, items[n].y); });
-        walkPathTo(state.layout.gate[0], state.layout.gate[1]);
-        if (state.moves < bestMoves) { bestMoves = state.moves; bestOrder = order; }
-      });
-      loadLevel(1, false); state.screen = 'play';
-      var items3 = state.layout.items;
-      bestOrder.forEach(function (n) { walkPathTo(items3[n].x, items3[n].y); });
-      // detour for the vendor quest on the way out: +500 in the breakdown
-      if (state.layout.quest) walkPathTo(state.layout.quest.x, state.layout.quest.y);
-      state.time = 88;
+      // Final morning won for real: full list + quest, through the gate.
+      loadLevel(11, false); state.screen = 'play';
+      state.medals = [3, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2];
+      state.totalStars = 29; state.totalScore = 26100;
+      greedyTour(7, true);
+      state.time = 318;
+      state.fresh = 71;
       walkPathTo(state.layout.gate[0], state.layout.gate[1]);
-      if (state.screen !== 'win') { state.time = 88; winLevel(); }
+      if (state.screen !== 'win') { state.time = 318; winLevel(); }
+      framePatrol();
       return;
     }
     loadLevel(0, false);
@@ -637,7 +729,8 @@
         return { level: i + 1, mode: m.id, solvable: PP.validateLayout(layout),
                  items: layout.items.length, floor: layout.floorCount,
                  spills: layout.spills.length,
-                 quest: layout.quest ? layout.quest.id : null };
+                 quest: layout.quest ? layout.quest.id : null,
+                 patrol: layout.patrol ? layout.patrol.route.length : 0 };
       });
     }
   };

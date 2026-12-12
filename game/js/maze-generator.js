@@ -1,6 +1,4 @@
 // maze-generator.js — seeded market layout: stall walls, aisles, placement, paths.
-// Guarantees a solvable morning: every ingredient, key, lever and the gate is
-// reachable in both cart states before a layout is accepted.
 (function () {
   'use strict';
   var PP = window.PP = window.PP || {};
@@ -24,8 +22,6 @@
   PP.cellKey = key;
 
   // Recursive-backtracker aisles, then braid loops so a wrong turn is a
-  // detour, not always a dead end. The braid is generous: densifyStalls
-  // walls corridor cells back in, putting stalls inside long aisles.
   function carveAisles(cols, rows, braid, rand) {
     var wall = [];
     for (var y = 0; y < rows; y++) { wall.push(new Array(cols).fill(true)); }
@@ -59,7 +55,6 @@
   }
 
   // Fast connectivity probe for densifyStalls: can start still reach every
-  // remaining floor cell? Integer-indexed flood fill, no object keys.
   function allConnected(wall, cols, rows, sx, sy, floorTotal) {
     var seen = new Uint8Array(cols * rows);
     var stack = [sy * cols + sx];
@@ -81,8 +76,6 @@
   }
 
   // Densify: drop extra stalls into the aisles. Candidates score for
-  // breaking long corridors and are accepted only if every aisle cell
-  // stays reachable — denser, never sealed. Start/gate cells untouched.
   function densifyStalls(wall, cols, rows, count, rand, start, gate) {
     function protectedCell(x, y) {
       return Math.abs(x - start[0]) + Math.abs(y - start[1]) <= 1 ||
@@ -202,7 +195,6 @@
   }
 
   // Spread picks far apart; nothing within 4 tiles of anything placed
-  // (start, gate, ingredients, key, lever) — nothing trivially adjacent.
   function spreadPicks(cells, distFromStart, count, taken, rand) {
     var picks = [];
     var avoid = Object.keys(taken).map(function (k) {
@@ -267,7 +259,6 @@
     });
 
     // Alley key + shortcut door (a stall wall between two aisles, so it
-    // only ever shortens a route).
     var keyCell = null, door = null;
     if (level.key) {
       var keySpots = spreadPicks(cells, dist, 1, taken, rand);
@@ -291,7 +282,6 @@
     }
 
     // Cart lever + two arrangements on junctions; validateLayout proves
-    // both keep every target reachable.
     var lever = null, cartSets = [[], []];
     if (level.lever) {
       var leverSpots = spreadPicks(cells, dist, 1, taken, rand);
@@ -302,7 +292,6 @@
                dist[key(c[0], c[1])] >= 8;
       });
       // A cart on the wrong junction can seal a branch, so each is only
-      // accepted if every target stays reachable (shortcut shut).
       var targets = items.map(function (it) { return [it.x, it.y]; });
       if (keyCell) targets.push([keyCell.x, keyCell.y]);
       targets.push([lever.x, lever.y], gate);
@@ -334,7 +323,6 @@
     }
 
     // Spilled-chili puddles (+3s). Morning Rush spills two more; placed
-    // last-but-one so layouts match across modes apart from puddles.
     var spills = [];
     var spillCount = level.spills + (mode ? mode.extraSpills : 0);
     if (spillCount) {
@@ -349,8 +337,6 @@
     }
 
     // Vendor bonus quest: one extra treat (mango unless listed) off the
-    // direct route. Optional +500 detour-versus-par call; placed last on
-    // a cell reachable in both cart arrangements, proof-checked below.
     var questPool = ['mango', 'coffee', 'lime', 'egg', 'tomato', 'fish',
       'rice', 'banana', 'coconut', 'chili'];
     var questId = questPool.filter(function (id) {
@@ -386,22 +372,70 @@
     });
     var quest = { id: questId, x: questBest[0], y: questBest[1], got: false, bonus: 500 };
 
+    // Patrol cart: a gerobak loops a fixed route between two far aisles,
+    var patrol = null;
+    if (level.patrol) {
+      var pBlocked = {};
+      pBlocked[key(start[0], start[1])] = true;
+      pBlocked[key(gate[0], gate[1])] = true;
+      cartSets.forEach(function (set) {
+        set.forEach(function (c) { pBlocked[key(c.x, c.y)] = true; });
+      });
+      if (door) pBlocked[key(door.x, door.y)] = true;
+      function farthest(from, distMap) {
+        var best = null, bestD = -1;
+        cells.forEach(function (c) {
+          if (pBlocked[key(c[0], c[1])] || taken[key(c[0], c[1])]) return;
+          var d = distMap[key(c[0], c[1])];
+          if (d !== undefined && d > bestD) { bestD = d; best = c; }
+        });
+        return best;
+      }
+      var pA = farthest(start, dist);
+      if (!pA) return null;
+      var distA = distances(wall, cols, rows, pA[0], pA[1], pBlocked);
+      // far endpoint ~22 aisles away: a readable loop, not the whole map
+      var pB = null, pBest = -Infinity;
+      cells.forEach(function (c) {
+        if (pBlocked[key(c[0], c[1])] || taken[key(c[0], c[1])]) return;
+        var d = distA[key(c[0], c[1])];
+        if (d === undefined || d < 14) return;
+        var score = -Math.abs(d - 22) * 2 + Math.min(20, dist[key(c[0], c[1])] || 0) * 0.3;
+        if (score > pBest) { pBest = score; pB = c; }
+      });
+      if (!pB) return null;
+      var route = PP.findPath(wall, cols, rows, pA[0], pA[1], pB[0], pB[1], pBlocked);
+      if (!route || route.length < 13) return null;
+      patrol = { route: [[pA[0], pA[1]]].concat(route), speed: 1.5 };
+    }
+
     return {
       level: level, index: levelIndex, cols: cols, rows: rows, wall: wall,
       start: start, gate: gate, items: items, keyCell: keyCell, door: door,
-      lever: lever, cartSets: cartSets, spills: spills, quest: quest,
+      lever: lever, cartSets: cartSets, spills: spills, quest: quest, patrol: patrol,
       floorCount: cells.length + (door ? 1 : 0)
     };
   }
 
   // Solvability proof: with the shortcut shut and carts in either arrangement,
-  // start can still reach every ingredient, the key, the lever and the gate.
   PP.validateLayout = function (layout) {
     var targets = layout.items.map(function (it) { return [it.x, it.y]; });
     if (layout.quest) targets.push([layout.quest.x, layout.quest.y]);
     if (layout.keyCell) targets.push([layout.keyCell.x, layout.keyCell.y]);
     if (layout.lever) targets.push([layout.lever.x, layout.lever.y]);
     targets.push(layout.gate);
+    // patrol route proof: long enough to read, every cell a real aisle,
+    if (layout.level.patrol) {
+      if (!layout.patrol || layout.patrol.route.length < 14) return false;
+      for (var pi = 0; pi < layout.patrol.route.length; pi++) {
+        var pc = layout.patrol.route[pi];
+        if (layout.wall[pc[1]][pc[0]]) return false;
+        if ((pc[0] === layout.start[0] && pc[1] === layout.start[1]) ||
+            (pc[0] === layout.gate[0] && pc[1] === layout.gate[1])) return false;
+        if (pi && Math.abs(pc[0] - layout.patrol.route[pi - 1][0]) +
+                Math.abs(pc[1] - layout.patrol.route[pi - 1][1]) !== 1) return false;
+      }
+    } else if (layout.patrol) return false;
     for (var s = 0; s < 2; s++) {
       var blocked = {};
       layout.cartSets[s].forEach(function (c) { blocked[key(c.x, c.y)] = true; });
