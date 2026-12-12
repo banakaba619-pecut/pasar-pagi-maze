@@ -172,16 +172,25 @@
     var mode = PP.modeById(state.mode);
     var par = PP.parFor(level, mode);
     var boxes = [
-      ['LEVEL', (state.levelIdx + 1) + ' / ' + PP.LEVELS.length, null],
-      ['TIME / PAR', formatTime(state.time), state.time / par.parTime],
-      ['MOVES / PAR', String(state.moves), state.moves / par.parMoves]
+      ['LEVEL', (state.levelIdx + 1) + ' / ' + PP.LEVELS.length, null, ''],
+      ['TIME', formatTime(state.time), state.time / par.parTime, '/ PAR ' + formatTime(par.parTime)],
+      ['MOVES', String(state.moves), state.moves / par.parMoves, '/ PAR ' + par.parMoves]
     ];
     boxes.forEach(function (b, i) {
       var x = 430 + i * 178;
       ctx.fillStyle = 'rgba(255,250,235,0.94)'; rr(ctx, x, 12, 164, 68, 14); ctx.fill();
       ctx.strokeStyle = '#b5651d'; ctx.lineWidth = 3; ctx.stroke();
-      text(ctx, b[0], x + 82, 27, 14.5, '#9a5b13', 'center');
-      text(ctx, b[1], x + 82, 51, 30, INK, 'center');
+      text(ctx, b[0], x + 82, 26, 14.5, '#9a5b13', 'center');
+      if (b[3]) {
+        ctx.font = '800 27px "Trebuchet MS", Verdana, sans-serif';
+        var vw = ctx.measureText(b[1]).width;
+        ctx.font = '800 15px "Trebuchet MS", Verdana, sans-serif';
+        var pw = ctx.measureText(b[3]).width;
+        text(ctx, b[1], x + 82 - (vw + pw + 7) / 2, 50, 27, INK, 'left');
+        text(ctx, b[3], x + 82 - (vw + pw + 7) / 2 + vw + 7, 53, 15, '#9a5b13', 'left');
+      } else {
+        text(ctx, b[1], x + 82, 50, 30, INK, 'center');
+      }
       if (b[2] === null) {
         // current star pace if the run ended right now
         drawStars(ctx, x + 82, 70, PP.starsFor(level, state.time, state.moves, mode), 6.5);
@@ -198,220 +207,46 @@
     pill(ctx, modePills[mode.id], 1146, 62, 15, modeColors[mode.id], '#ffffff');
   }
 
-  // One wooden crate with a pyramid of fruit, sitting on the counter front.
-  function drawCrate(ctx, x, y, tile, fruit, dark) {
-    var w = tile * 0.4, h = tile * 0.3, top = y + tile * 0.56;
-    var fr = Math.max(2.2, tile * 0.068);
-    // fruit pyramid: rows of 3, 2, 1 peeking over the crate rim
-    var rows = [[0.55, 3], [0.47, 2], [0.395, 1]];
-    rows.forEach(function (row) {
-      for (var i = 0; i < row[1]; i++) {
-        var fx = x + w / 2 + (i - (row[1] - 1) / 2) * fr * 1.85;
-        var fy = y + tile * row[0];
-        ctx.fillStyle = fruit;
-        ctx.beginPath(); ctx.arc(fx, fy, fr, 0, 7); ctx.fill();
-        ctx.strokeStyle = dark; ctx.lineWidth = 1; ctx.stroke();
-        ctx.fillStyle = 'rgba(255,255,255,0.65)';
-        ctx.beginPath(); ctx.arc(fx - fr * 0.32, fy - fr * 0.34, fr * 0.3, 0, 7); ctx.fill();
-      }
-    });
-    // crate body with slats
-    ctx.fillStyle = '#c98a4b'; rr(ctx, x, top, w, h, 3); ctx.fill();
-    ctx.strokeStyle = '#7c4a21'; ctx.lineWidth = Math.max(1.4, tile * 0.03); ctx.stroke();
-    ctx.strokeStyle = 'rgba(124,74,33,0.75)'; ctx.lineWidth = Math.max(1.2, tile * 0.026);
-    ctx.beginPath();
-    ctx.moveTo(x + 2, top + h * 0.38); ctx.lineTo(x + w - 2, top + h * 0.38);
-    ctx.moveTo(x + 2, top + h * 0.72); ctx.lineTo(x + w - 2, top + h * 0.72);
-    ctx.moveTo(x + w * 0.14, top + 2); ctx.lineTo(x + w * 0.14, top + h - 2);
-    ctx.moveTo(x + w * 0.86, top + 2); ctx.lineTo(x + w * 0.86, top + h - 2);
-    ctx.stroke();
-    ctx.fillStyle = '#8a5527'; ctx.fillRect(x, top, w, Math.max(2.5, tile * 0.055));
-  }
-
-  // A tied grain sack for stalls without crates.
-  function drawSack(ctx, x, y, tile, cx, cy) {
-    var sx = x + tile * (0.3 + hash(cx, cy, 17) * 0.4);
-    var bodyY = y + tile * 0.68;
-    ctx.fillStyle = '#e3c98f';
-    ctx.beginPath();
-    ctx.moveTo(sx - tile * 0.09, y + tile * 0.44);
-    ctx.quadraticCurveTo(sx - tile * 0.26, y + tile * 0.58, sx - tile * 0.24, bodyY);
-    ctx.quadraticCurveTo(sx - tile * 0.22, y + tile * 0.9, sx, y + tile * 0.9);
-    ctx.quadraticCurveTo(sx + tile * 0.22, y + tile * 0.9, sx + tile * 0.24, bodyY);
-    ctx.quadraticCurveTo(sx + tile * 0.26, y + tile * 0.58, sx + tile * 0.09, y + tile * 0.44);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#a97e3f'; ctx.lineWidth = Math.max(1.4, tile * 0.03); ctx.stroke();
-    // tied neck + knot
-    ctx.fillStyle = '#c9a86a';
-    ctx.beginPath(); ctx.ellipse(sx, y + tile * 0.43, tile * 0.11, tile * 0.07, 0, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#8a6d3b'; ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(sx - tile * 0.05, y + tile * 0.4); ctx.lineTo(sx - tile * 0.14, y + tile * 0.32);
-    ctx.moveTo(sx + tile * 0.05, y + tile * 0.4); ctx.lineTo(sx + tile * 0.15, y + tile * 0.33);
-    ctx.stroke();
-    // stitched patch
-    ctx.fillStyle = 'rgba(255,248,231,0.85)';
-    rr(ctx, sx - tile * 0.13, y + tile * 0.66, tile * 0.26, tile * 0.15, 3); ctx.fill();
-    ctx.strokeStyle = 'rgba(169,126,63,0.8)'; ctx.lineWidth = 1.2; ctx.stroke();
-    ctx.fillStyle = '#b5651d';
-    for (var i = 0; i < 3; i++) {
-      ctx.beginPath();
-      ctx.arc(sx - tile * 0.07 + i * tile * 0.07, y + tile * 0.735, Math.max(1.3, tile * 0.028), 0, 7);
-      ctx.fill();
-    }
-  }
-
+  // A stall is a solid dark wall block: one-colour body, a thin striped
+  // awning on the top edge, a row of goods. Against the plain pale aisles
+  // the maze pattern reads instantly, even shrunk to thumbnail size.
   function drawStall(ctx, x, y, tile, cx, cy, now) {
     var pair = AWNINGS[Math.floor(hash(cx, cy, 3) * AWNINGS.length)];
-    // soft contact shadow pooling at the stall foot (the cast shadow onto
-    // the aisle below is laid down in drawMaze before any stall is drawn)
-    ctx.fillStyle = 'rgba(90,45,0,0.16)';
-    ctx.beginPath();
-    ctx.ellipse(x + tile / 2 + 3, y + tile * 0.97, tile * 0.52, tile * 0.13, 0, 0, 7);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(90,45,0,0.22)';
-    rr(ctx, x + 3, y + tile * 0.62, tile - 4, tile * 0.38, 5); ctx.fill();
-    // wooden counter
-    ctx.fillStyle = '#a9713d'; rr(ctx, x + 2, y + tile * 0.52, tile - 4, tile * 0.46, 4); ctx.fill();
-    ctx.fillStyle = '#8a5527'; ctx.fillRect(x + 2, y + tile * 0.52, tile - 4, Math.max(3, tile * 0.09));
-    // Roof variety: ~a third of stalls trade under a big market umbrella
-    // (payung) instead of a striped awning; counter + goods stay in front,
-    // so the tile still reads instantly as a solid stall wall.
-    var lift = Math.sin(now / 650 + cx * 0.7 + cy * 1.3) * tile * 0.012;
-    if (hash(cx, cy, 23) < 0.3) {
-      var ucx = x + tile / 2, ucy = y + tile * 0.3 + lift;
-      var urx = tile * 0.56, ury = tile * 0.29;
-      // pole dropping from the canopy centre into the counter
-      ctx.strokeStyle = '#7c4a21'; ctx.lineWidth = Math.max(2.4, tile * 0.055);
-      ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(ucx, ucy);
-      ctx.lineTo(ucx, y + tile * 0.8); ctx.stroke();
-      // segmented canopy seen from above: alternating wedges of the
-      // stall's two colours, scalloped all round the rim
-      var wedges = 8;
-      for (var wI = 0; wI < wedges; wI++) {
-        var a0 = wI * Math.PI * 2 / wedges;
-        var a1 = (wI + 1) * Math.PI * 2 / wedges;
-        ctx.fillStyle = pair[wI % 2];
-        ctx.beginPath();
-        ctx.moveTo(ucx, ucy);
-        ctx.ellipse(ucx, ucy, urx, ury, 0, a0, a1);
-        ctx.closePath(); ctx.fill();
-      }
-      for (var sI = 0; sI < wedges; sI++) {
-        var mid = (sI + 0.5) * Math.PI * 2 / wedges;
-        ctx.fillStyle = pair[sI % 2];
-        ctx.beginPath();
-        ctx.arc(ucx + Math.cos(mid) * urx * 0.98, ucy + Math.sin(mid) * ury * 0.98,
-          tile * 0.07, 0, 7);
-        ctx.fill();
-      }
-      ctx.strokeStyle = 'rgba(61,36,8,0.45)'; ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.ellipse(ucx, ucy, urx, ury, 0, 0, 7); ctx.stroke();
-      // hub + finial knob at the centre
-      ctx.fillStyle = '#7c4a21';
-      ctx.beginPath(); ctx.arc(ucx, ucy, tile * 0.055, 0, 7); ctx.fill();
-      ctx.fillStyle = pair[0];
-      ctx.beginPath(); ctx.arc(ucx, ucy - tile * 0.02, tile * 0.045, 0, 7); ctx.fill();
-      ctx.strokeStyle = 'rgba(61,36,8,0.5)'; ctx.lineWidth = 1.3; ctx.stroke();
-    } else {
-      // striped awning, gently breathing in the morning breeze
-      var stripes = 5, sw = tile / stripes;
-      for (var s = 0; s < stripes; s++) {
-        ctx.fillStyle = pair[s % 2];
-        ctx.beginPath();
-        ctx.moveTo(x + s * sw, y + 2 + lift);
-        ctx.lineTo(x + (s + 1) * sw, y + 2 + lift);
-        ctx.lineTo(x + (s + 1) * sw + tile * 0.05, y + tile * 0.42);
-        ctx.arc(x + (s + 0.5) * sw + tile * 0.025, y + tile * 0.42, sw * 0.52, 0, Math.PI);
-        ctx.lineTo(x + s * sw - tile * 0.02, y + tile * 0.42);
-        ctx.closePath(); ctx.fill();
-      }
+    ctx.fillStyle = '#6b3d14';
+    rr(ctx, x + 1, y + 1, tile - 2, tile - 2, 4); ctx.fill();
+    // awning stripe on the top edge only
+    var stripes = 4, sw = (tile - 2) / stripes, ah = tile * 0.27;
+    for (var i = 0; i < stripes; i++) {
+      ctx.fillStyle = pair[i % 2];
+      ctx.fillRect(x + 1 + i * sw, y + 1, sw, ah);
     }
-    // the awning's soft shadow falls across the top of the counter
-    ctx.fillStyle = 'rgba(90,45,0,0.20)';
-    ctx.beginPath();
-    ctx.ellipse(x + tile / 2, y + tile * 0.52, tile * 0.5, tile * 0.09, 0, 0, 7);
-    ctx.fill();
-    // goods on the counter front: ~45% two fruit crates, most of the
-    // rest a grain sack, a few keep produce dots.
-    var roll = hash(cx, cy, 11);
-    if (roll < 0.45) {
-      var fruits = [
-        ['#ff9f1c', '#c96a00'], ['#e63946', '#9d1b28'], ['#7bc950', '#2d7a3e'],
-        ['#ffd23f', '#c79400'], ['#ff5964', '#c22f3d']
-      ];
-      var fruit = fruits[Math.floor(hash(cx, cy, 13) * fruits.length)];
-      drawCrate(ctx, x + tile * 0.06, y, tile, fruit[0], fruit[1]);
-      drawCrate(ctx, x + tile * 0.54, y, tile, fruit[0], fruit[1]);
-    } else if (roll < 0.8) {
-      drawSack(ctx, x, y, tile, cx, cy);
-    } else {
-      var produce = ['#e63946', '#ffb703', '#80ed99', '#ff8fa3', '#4cc9f0'];
-      for (var i = 0; i < 4; i++) {
-        ctx.fillStyle = produce[Math.floor(hash(cx * 4 + i, cy, 7) * produce.length)];
-        ctx.beginPath();
-        ctx.arc(x + tile * (0.2 + i * 0.2), y + tile * 0.47, Math.max(2.4, tile * 0.085), 0, 7);
-        ctx.fill();
-      }
+    ctx.fillStyle = 'rgba(61,36,8,0.85)';
+    ctx.fillRect(x + 1, y + 1 + ah, tile - 2, Math.max(2, tile * 0.05));
+    // goods row + counter line, subordinate to the block
+    var fruits = ['#ff9f1c', '#e63946', '#7bc950', '#ffd23f', '#ff5964'];
+    var fruit = fruits[Math.floor(hash(cx, cy, 13) * fruits.length)];
+    for (var g = 0; g < 3; g++) {
+      ctx.fillStyle = fruit;
+      ctx.beginPath();
+      ctx.arc(x + tile * (0.26 + g * 0.24), y + tile * 0.56, Math.max(2.2, tile * 0.085), 0, 7);
+      ctx.fill();
     }
-    ctx.strokeStyle = 'rgba(61,36,8,0.35)'; ctx.lineWidth = 1.4;
-    rr(ctx, x + 1, y + 1, tile - 2, tile - 2, 5); ctx.stroke();
+    ctx.fillStyle = '#8a5527';
+    ctx.fillRect(x + tile * 0.12, y + tile * 0.72, tile * 0.76, Math.max(2.5, tile * 0.08));
+    ctx.strokeStyle = '#3d2408'; ctx.lineWidth = 2.6;
+    rr(ctx, x + 1.3, y + 1.3, tile - 2.6, tile - 2.6, 4); ctx.stroke();
   }
 
-  // Three-step aisle read, mirroring the minimap: unexplored beige,
-  // explored pale cream, walked warm gold with footprints. Every aisle is
-  // 2x2 rounded paving stones over grout that deepens with the step.
+  // Plain pale aisle: unexplored warm sand, explored cream, walked gold.
+  // No paving texture — the route trail drawn over it is the only mark.
   function drawFloor(ctx, x, y, tile, cx, cy, state) {
     var key = cx + ',' + cy;
     var walked = state && state.trail && state.trail[key];
     var explored = state && state.explored && state.explored[key];
-    var grout = walked ? '#d99a2b' : explored ? '#ecd9a8' : '#dfb877';
-    var stoneA = walked ? '#f6c453' : explored ? '#fff6dd' : '#f7dcab';
-    var stoneB = walked ? '#eeb53e' : explored ? '#ffefc4' : '#f0cb8e';
-    ctx.fillStyle = grout;
+    ctx.fillStyle = walked ? '#ffedb8' : explored ? '#fff6dd' : '#f0dcb2';
     ctx.fillRect(x, y, tile, tile);
-    var half = tile / 2, inset = Math.max(1.6, tile * 0.045);
-    for (var sy = 0; sy < 2; sy++) for (var sx = 0; sx < 2; sx++) {
-      var checker = (cx * 2 + sx + cy * 2 + sy) % 2;
-      // slight per-stone tint jitter so the paving is not a flat grid
-      var jitter = hash(cx * 2 + sx, cy * 2 + sy, 5);
-      ctx.fillStyle = checker ? stoneA : stoneB;
-      rr(ctx, x + sx * half + inset, y + sy * half + inset,
-        half - inset * 2, half - inset * 2, Math.max(3, tile * 0.09));
-      ctx.fill();
-      if (jitter > 0.72) {
-        ctx.fillStyle = walked ? 'rgba(255,240,200,0.35)' : 'rgba(255,255,255,0.28)';
-        rr(ctx, x + sx * half + inset + 2, y + sy * half + inset + 2,
-          half - inset * 2 - 4, (half - inset * 2) * 0.42, Math.max(2, tile * 0.06));
-        ctx.fill();
-      } else if (jitter < 0.2) {
-        ctx.fillStyle = 'rgba(160,105,45,0.16)';
-        ctx.beginPath();
-        ctx.arc(x + (sx + 0.5) * half, y + (sy + 0.55) * half,
-          Math.max(1.4, tile * 0.045), 0, 7);
-        ctx.fill();
-      }
-    }
-    if (walked) {
-      // a pair of small brown footprints, hash-rotated per tile
-      var ang = hash(cx, cy, 21) * Math.PI;
-      var dx = Math.cos(ang), dy = Math.sin(ang);
-      var px = -dy, py = dx;
-      ctx.fillStyle = 'rgba(122,72,20,0.55)';
-      [-1, 1].forEach(function (side) {
-        var fx = x + tile / 2 + dx * side * tile * 0.13 + px * side * tile * 0.11;
-        var fy = y + tile / 2 + dy * side * tile * 0.13 + py * side * tile * 0.11;
-        ctx.beginPath();
-        ctx.ellipse(fx, fy, Math.max(2.4, tile * 0.105), Math.max(1.4, tile * 0.055), ang, 0, 7);
-        ctx.fill();
-      });
-      ctx.strokeStyle = 'rgba(180,110,20,0.45)'; ctx.lineWidth = 1.4;
-      ctx.strokeRect(x + 0.7, y + 0.7, tile - 1.4, tile - 1.4);
-    } else {
-      ctx.strokeStyle = 'rgba(170,115,50,0.16)'; ctx.lineWidth = 1;
-      ctx.strokeRect(x + 0.5, y + 0.5, tile - 1, tile - 1);
-    }
+    ctx.strokeStyle = 'rgba(170,115,50,0.12)'; ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, tile - 1, tile - 1);
   }
 
   // The market gate: a chunky archway wider than its tile — posts, curved
@@ -944,7 +779,7 @@
     var npcs = [], pigeons = [];
     for (var y = 0; y < layout.rows; y++) for (var x = 0; x < layout.cols; x++) {
       if (!free(x, y)) continue;
-      if (npcs.length < 5 && hash(x, y, 31) > 0.87 && spaced(npcs, x, y, 3.2) &&
+      if (npcs.length < 3 && hash(x, y, 31) > 0.87 && spaced(npcs, x, y, 3.2) &&
           (!vendor || Math.hypot(vendor.x - x, vendor.y - y) > 2.6)) {
         var dirs = [[1, 0], [0, 1], [-1, 0], [0, -1]];
         var start = Math.floor(hash(x, y, 33) * 4), dir = null;
@@ -955,7 +790,7 @@
         if (dir) npcs.push({ x: x, y: y, dx: dir[0], dy: dir[1],
           phase: hash(x, y, 35) * 6.28, pal: npcs.length % NPC_PALETTES.length,
           style: npcs.length % 4 });
-      } else if (pigeons.length < 3 && hash(x, y, 37) > 0.93 &&
+      } else if (pigeons.length < 2 && hash(x, y, 37) > 0.93 &&
                  spaced(pigeons, x, y, 4) && spaced(npcs, x, y, 1.6) &&
                  (!vendor || Math.hypot(vendor.x - x, vendor.y - y) > 2.2)) {
         pigeons.push({ x: x, y: y, phase: hash(x, y, 39) * 6.28 });
@@ -1019,28 +854,6 @@
     ctx.beginPath(); ctx.arc(cx + sway + r * 0.19, hy + r * 0.06, r * 0.075, 0, 7); ctx.fill();
     ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = Math.max(1.8, r * 0.08);
     ctx.beginPath(); ctx.arc(cx + sway, hy + r * 0.18, r * 0.22, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
-    // speech bubble: white, tail down to her scarf, gently bobbing
-    var font = Math.max(16, Math.min(19, tile * 0.44));
-    var bw = font * 7.6, bh = font * 3.15;
-    var bob = Math.sin(now / 900) * 2.5;
-    var bx = Math.min(Math.max(cx + tile * 0.35, geo.ox + bw / 2 + 6),
-      geo.ox + layout.cols * tile - bw / 2 - 6);
-    var by = hy - r * 0.75 - bh / 2 - 12 + bob;
-    var below = by - bh / 2 < geo.oy + 8;
-    if (below) by = cy + r * 1.45 + bh / 2 + bob;
-    ctx.fillStyle = 'rgba(90,45,0,0.18)';
-    rr(ctx, bx - bw / 2 + 3, by - bh / 2 + 4, bw, bh, 16); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    var tailY = below ? by - bh / 2 : by + bh / 2;
-    ctx.moveTo(cx + sway - 9, tailY);
-    ctx.lineTo(cx + sway + 11, tailY);
-    ctx.lineTo(cx + sway + 2, below ? cy + r * 1.32 : hy - r * 0.72);
-    ctx.closePath(); ctx.fill();
-    rr(ctx, bx - bw / 2, by - bh / 2, bw, bh, 16); ctx.fill();
-    ctx.strokeStyle = 'rgba(124,74,33,0.65)'; ctx.lineWidth = 2.2; ctx.stroke();
-    text(ctx, 'Fresh chili,', bx, by - font * 0.58, font, INK, 'center');
-    text(ctx, 'cheap!', bx, by + font * 0.58, font, '#c2255c', 'center');
   }
 
   // A fellow shopper: deliberately smaller and muted next to the player,
@@ -1225,7 +1038,7 @@
   function drawPennants(ctx, layout, geo, now) {
     var tile = geo.tile;
     var x0 = geo.ox + tile * 0.4, x1 = geo.ox + (layout.cols - 0.4) * tile;
-    [0.2, 0.52, 0.84].forEach(function (frac, s) {
+    [0.16, 0.84].forEach(function (frac, s) {
       var y0 = geo.oy + frac * layout.rows * tile;
       var sag = tile * 0.6, midX = (x0 + x1) / 2;
       ctx.strokeStyle = 'rgba(61,36,8,0.5)'; ctx.lineWidth = 1.6;
@@ -1240,7 +1053,7 @@
         var by = u * u * y0 + 2 * u * t * (y0 + sag * 2) + t * t * y0;
         var sway = Math.sin(now / 560 + i * 0.9 + s * 2.2) * 2.2;
         var w = tile * 0.3, h = tile * 0.42;
-        ctx.globalAlpha = 0.88;
+        ctx.globalAlpha = 0.55;
         ctx.fillStyle = AWNINGS[(i + s * 3) % AWNINGS.length][0];
         ctx.beginPath();
         ctx.moveTo(bx - w / 2, by); ctx.lineTo(bx + w / 2, by);
@@ -1425,21 +1238,30 @@
       return layout.wall[y][x] &&
         !(layout.door && layout.door.x === x && layout.door.y === y);
     }
-    // 1) paved aisle floors, 2) soft cast shadows spilling from the stalls
-    // onto the paving below/right, 3) the stalls themselves.
+    // 1) plain aisle floors, 2) solid stall blocks, 3) the walked route
+    // as a dashed teal trail so progress reads on the board itself.
     for (y = 0; y < layout.rows; y++) for (x = 0; x < layout.cols; x++) {
       if (!isStall(x, y)) drawFloor(ctx, geo.ox + x * tile, geo.oy + y * tile, tile, x, y, state);
     }
     for (y = 0; y < layout.rows; y++) for (x = 0; x < layout.cols; x++) {
-      if (!isStall(x, y)) continue;
-      var sx = geo.ox + x * tile, sy = geo.oy + y * tile;
-      ctx.fillStyle = 'rgba(90,45,0,0.10)';
-      rr(ctx, sx + tile * 0.1, sy + tile * 0.68, tile * 0.98, tile * 0.44, 8); ctx.fill();
-      ctx.fillStyle = 'rgba(90,45,0,0.15)';
-      rr(ctx, sx + tile * 0.05, sy + tile * 0.6, tile * 0.96, tile * 0.42, 7); ctx.fill();
-    }
-    for (y = 0; y < layout.rows; y++) for (x = 0; x < layout.cols; x++) {
       if (isStall(x, y)) drawStall(ctx, geo.ox + x * tile, geo.oy + y * tile, tile, x, y, now);
+    }
+    if (state.route && state.route.length > 1) {
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      [0, 1].forEach(function (pass) {
+        ctx.strokeStyle = pass ? 'rgba(13,148,136,0.9)' : 'rgba(255,255,255,0.85)';
+        ctx.lineWidth = tile * (pass ? 0.17 : 0.27);
+        ctx.setLineDash(pass ? [tile * 0.34, tile * 0.24] : []);
+        ctx.beginPath();
+        state.route.forEach(function (c, i) {
+          var px = geo.ox + (c[0] + 0.5) * tile, py = geo.oy + (c[1] + 0.5) * tile;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.lineTo(geo.ox + (state.player.px + 0.5) * tile,
+          geo.oy + (state.player.py + 0.5) * tile);
+        ctx.stroke();
+      });
+      ctx.setLineDash([]);
     }
     // market life over the stalls/aisles but under every gameplay label
     drawPlants(ctx, layout, geo);
@@ -1571,28 +1393,11 @@
       var cx3 = geo.ox + (it.x + 0.5) * tile;
       var cy3 = geo.oy + (it.y + 0.5) * tile + Math.sin(now / 340 + it.x) * 2.5;
       var pulse = 0.5 + 0.5 * Math.sin(now / 240 + it.y * 1.7);
-      // wide soft halo, breathing
-      ctx.fillStyle = 'rgba(255,190,0,' + (0.16 + pulse * 0.16) + ')';
-      ctx.beginPath(); ctx.arc(cx3, cy3, tile * (0.62 + pulse * 0.1), 0, 7); ctx.fill();
-      // expanding sonar ring, fading as it grows
-      var ringT = (now / 1100 + hash(it.x, it.y, 47)) % 1;
-      ctx.strokeStyle = 'rgba(245,158,11,' + (0.75 * (1 - ringT)) + ')';
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(cx3, cy3, tile * (0.5 + ringT * 0.34), 0, 7); ctx.stroke();
-      // glowing mat
-      ctx.fillStyle = 'rgba(255,214,10,' + (0.42 + pulse * 0.24) + ')';
+      ctx.fillStyle = 'rgba(255,214,10,' + (0.5 + pulse * 0.3) + ')';
       ctx.beginPath(); ctx.arc(cx3, cy3, tile * 0.5, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#d9a400'; ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#d9a400'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(cx3, cy3, tile * 0.5, 0, 7); ctx.stroke();
-      PP.drawIngredient(ctx, it.id, cx3, cy3 - tile * 0.06, tile * 0.34);
-      // four sparkles orbiting the mat
-      for (var k = 0; k < 4; k++) {
-        var ang = now / 620 + k * Math.PI / 2 + it.x;
-        var sr = tile * (0.56 + Math.sin(now / 300 + k * 1.9) * 0.05);
-        drawSparkle(ctx, cx3 + Math.cos(ang) * sr, cy3 + Math.sin(ang) * sr * 0.82,
-          tile * (0.09 + 0.035 * Math.sin(now / 200 + k * 2.4)),
-          k % 2 ? '#ffffff' : '#ffb703');
-      }
+      PP.drawIngredient(ctx, it.id, cx3, cy3 - tile * 0.06, tile * 0.36);
       boardPill(ctx, PP.INGREDIENTS[it.id].name.toUpperCase(), cx3, cy3 + tile * 0.52,
         Math.max(10, tile * 0.3),
         it === nearest && PP.modeById(state.mode).hint ? '#ffd60a' : '#ffffff',
@@ -1635,7 +1440,7 @@
       // centred on the board itself (not the frame), shrunk to fit inside
       // it, so the banner never sits flush against or past an edge
       var boardW = layout.cols * tile;
-      var bannerSize = 23;
+      var bannerSize = 28;
       ctx.font = '800 ' + bannerSize + 'px "Trebuchet MS", Verdana, sans-serif';
       var bannerW = ctx.measureText(state.message).width + 16;
       if (bannerW > boardW - 28) {
@@ -1646,54 +1451,68 @@
     }
   }
 
+  // Extreme-contrast minimap: unexplored near-black brown, explored
+  // cream aisles between mid-brown stalls, the walked route in teal,
+  // GATE and YOU labelled in words — legible at thumbnail size.
   function drawMinimap(ctx, state, x, y, w, maxH) {
     var layout = state.layout;
     var cell = Math.min(w / layout.cols, (maxH || 176) / layout.rows);
     var mw = cell * layout.cols, mh = cell * layout.rows;
     var ox = x + (w - mw) / 2;
-    ctx.fillStyle = '#e8dcc0'; rr(ctx, ox - 6, y - 6, mw + 12, mh + 12, 10); ctx.fill();
+    ctx.fillStyle = '#2e1a08'; rr(ctx, ox - 6, y - 6, mw + 12, mh + 12, 10); ctx.fill();
     ctx.strokeStyle = '#b5651d'; ctx.lineWidth = 2.5; ctx.stroke();
     for (var cy = 0; cy < layout.rows; cy++) for (var cx = 0; cx < layout.cols; cx++) {
       var seen = state.explored[cx + ',' + cy];
-      ctx.fillStyle = !seen ? '#cdbb96' : (layout.wall[cy][cx] ? '#d98e4a' : '#fff6dd');
+      ctx.fillStyle = !seen ? '#241305' : (layout.wall[cy][cx] ? '#8a5a2b' : '#fff3d6');
       ctx.fillRect(ox + cx * cell, y + cy * cell, Math.ceil(cell), Math.ceil(cell));
+    }
+    if (state.route && state.route.length > 1) {
+      ctx.strokeStyle = '#0d9488'; ctx.lineWidth = Math.max(2.4, cell * 0.42);
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      state.route.forEach(function (c, i) {
+        var px = ox + (c[0] + 0.5) * cell, py = y + (c[1] + 0.5) * cell;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
     }
     layout.items.forEach(function (it) {
       if (it.got) return;
       ctx.fillStyle = '#e63946';
       ctx.beginPath();
-      ctx.arc(ox + (it.x + 0.5) * cell, y + (it.y + 0.5) * cell, Math.max(2.6, cell * 0.34), 0, 7);
+      ctx.arc(ox + (it.x + 0.5) * cell, y + (it.y + 0.5) * cell, Math.max(3.4, cell * 0.42), 0, 7);
       ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8; ctx.stroke();
     });
     if (layout.quest && !layout.quest.got) {
-      // magenta quest star on the map, matching its maze starburst
       var qx = ox + (layout.quest.x + 0.5) * cell, qy = y + (layout.quest.y + 0.5) * cell;
       ctx.fillStyle = '#ef476f';
       ctx.beginPath();
       for (var k = 0; k < 10; k++) {
         var ang = -Math.PI / 2 + k * Math.PI / 5;
-        var rad = (k % 2 ? 0.45 : 1) * Math.max(4.5, cell * 0.55);
-        var px = qx + Math.cos(ang) * rad, py = qy + Math.sin(ang) * rad;
-        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        var rad = (k % 2 ? 0.45 : 1) * Math.max(5, cell * 0.6);
+        var px2 = qx + Math.cos(ang) * rad, py2 = qy + Math.sin(ang) * rad;
+        if (k === 0) ctx.moveTo(px2, py2); else ctx.lineTo(px2, py2);
       }
       ctx.closePath(); ctx.fill();
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.stroke();
     }
+    // GATE: red box + word label, nudged inside the map frame
+    var gx = ox + (layout.gate[0] + 0.5) * cell, gy = y + (layout.gate[1] + 0.5) * cell;
     ctx.fillStyle = state.gateOpen ? '#1e9e57' : '#c0392b';
-    ctx.fillRect(ox + layout.gate[0] * cell - 1, y + layout.gate[1] * cell - 1, cell + 2, cell + 2);
-    // Mimi as a small orange dot trailing the blue player dot
-    ctx.fillStyle = '#f59e0b';
-    ctx.beginPath();
-    ctx.arc(ox + (state.cat.px + 0.5) * cell, y + (state.cat.py + 0.5) * cell,
-      Math.max(2.4, cell * 0.3), 0, 7);
-    ctx.fill();
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillRect(gx - cell * 0.62, gy - cell * 0.62, cell * 1.24, cell * 1.24);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(gx - cell * 0.62, gy - cell * 0.62, cell * 1.24, cell * 1.24);
+    var gateLabelY = layout.gate[1] > layout.rows / 2 ? gy - cell - 11 : gy + cell + 11;
+    pill(ctx, 'GATE', Math.min(Math.max(gx, ox + 34), ox + mw - 34), gateLabelY,
+      14.5, state.gateOpen ? '#1e9e57' : '#c0392b', '#ffffff');
+    // YOU: blue dot + word label
+    var ux = ox + (state.player.x + 0.5) * cell, uy = y + (state.player.y + 0.5) * cell;
     ctx.fillStyle = '#4361ee';
-    ctx.beginPath();
-    ctx.arc(ox + (state.player.x + 0.5) * cell, y + (state.player.y + 0.5) * cell,
-      Math.max(3.4, cell * 0.44), 0, 7);
-    ctx.fill();
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(ux, uy, Math.max(4.2, cell * 0.52), 0, 7); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2; ctx.stroke();
+    var youLabelY = state.player.y > layout.rows / 2 ? uy - cell - 11 : uy + cell + 11;
+    pill(ctx, 'YOU', Math.min(Math.max(ux, ox + 28), ox + mw - 28), youLabelY,
+      14.5, '#4361ee', '#ffffff');
     return mh + 12;
   }
 
@@ -1704,13 +1523,14 @@
     ctx.fillStyle = 'rgba(255,248,231,0.97)';
     rr(ctx, x, v.mazeY - 8, w, v.mazeH + 16, 16); ctx.fill();
     ctx.strokeStyle = '#b5651d'; ctx.lineWidth = 3; ctx.stroke();
-    var got = state.layout.items.filter(function (i) { return i.got; }).length;
+    var layout = state.layout;
+    var got = layout.items.filter(function (i) { return i.got; }).length;
     var total = state.layout.items.length;
     text(ctx, 'SHOPPING LIST', x + 20, v.mazeY + 22, 24, INK);
     pill(ctx, got + ' / ' + total, x + w - 52, v.mazeY + 22, 22,
       got === total ? '#1e9e57' : '#e63946', '#ffffff');
     var y = v.mazeY + 50;
-    var rowStep = total >= 5 ? 36 : total === 4 ? 40 : 42, rowH = rowStep - 6;
+    var rowStep = total >= 6 ? 31 : total === 5 ? 33 : total === 4 ? 36 : 40, rowH = rowStep - 6;
     state.layout.items.forEach(function (it) {
       var ing = PP.INGREDIENTS[it.id];
       ctx.fillStyle = it.got ? '#e2f7e6' : '#ffffff';
@@ -1720,7 +1540,7 @@
       ctx.strokeStyle = it.got ? '#1e9e57'
         : 'rgba(245,158,11,' + (0.45 + rowPulse * 0.55) + ')';
       ctx.lineWidth = it.got ? 2 : 2 + rowPulse * 1.6; ctx.stroke();
-      PP.drawIngredient(ctx, it.id, x + 42, y + rowH / 2, 13);
+      PP.drawIngredient(ctx, it.id, x + 42, y + rowH / 2, Math.min(13, rowH * 0.42));
       text(ctx, ing.name, x + 66, y + rowH / 2, 19, it.got ? '#1e7a46' : INK);
       text(ctx, ing.local, x + w - 78, y + rowH / 2, 15, '#9a5b13', 'right', 700);
       ctx.strokeStyle = it.got ? '#1e9e57' : '#c9a86a'; ctx.lineWidth = 2.5;
@@ -1736,60 +1556,66 @@
     // gate status: the goal, always in words, tools on the second line
     y += 4;
     ctx.fillStyle = state.gateOpen ? '#1e9e57' : '#c0392b';
-    rr(ctx, x + 16, y, w - 32, 50, 12); ctx.fill();
+    rr(ctx, x + 16, y, w - 32, 46, 12); ctx.fill();
     text(ctx, state.gateOpen ? 'EXIT OPEN · RUN TO GATE!' :
       'GATE LOCKED · ' + (total - got) + ' TO FIND',
-      x + w / 2, y + 19, 19, '#ffffff', 'center');
-    var bits = [];
-    if (state.layout.keyCell) bits.push(state.hasKey ? 'KEY: IN BASKET' : 'KEY: FIND IT');
-    if (state.layout.lever) bits.push('CARTS: ' + (state.cartState === 0 ? 'WEST' : 'EAST'));
-    text(ctx, bits.length ? bits.join('   ·   ') : 'fill the basket to open the gate',
-      x + w / 2, y + 39, 14, 'rgba(255,255,255,0.88)', 'center', 700);
-    y += 58;
+      x + w / 2, y + 17, 19, '#ffffff', 'center');
+    var gdx = layout.gate[0] - state.player.x, gdy = layout.gate[1] - state.player.y;
+    var compass = (gdy < 0 ? 'N' : gdy > 0 ? 'S' : '') + (gdx > 0 ? 'E' : gdx < 0 ? 'W' : '');
+    var blocked = {};
+    layout.cartSets[state.cartState].forEach(function (c) { blocked[c.x + ',' + c.y] = true; });
+    if (layout.door && !layout.door.open) blocked[layout.door.x + ',' + layout.door.y] = true;
+    var gatePath = PP.findPath(layout.wall, layout.cols, layout.rows,
+      state.player.x, state.player.y, layout.gate[0], layout.gate[1], blocked);
+    var gateSteps = gatePath ? gatePath.length : Math.abs(gdx) + Math.abs(gdy);
+    text(ctx, gateSteps ? 'GATE · ' + gateSteps + ' steps ' + compass + ' · ' +
+      (state.gateOpen ? 'OPEN' : 'LOCKED') : 'AT THE GATE · OPEN',
+      x + w / 2, y + 35, 15.5, 'rgba(255,255,255,0.95)', 'center');
+    y += 52;
     // vendor bonus quest card: optional detour, +500, never blocks the gate
     var quest = state.layout.quest;
     if (quest) {
       var qIng = PP.INGREDIENTS[quest.id];
       ctx.fillStyle = quest.got ? '#e2f7e6' : '#fff3c4';
-      rr(ctx, x + 16, y, w - 32, 50, 12); ctx.fill();
+      rr(ctx, x + 16, y, w - 32, 44, 12); ctx.fill();
       ctx.strokeStyle = quest.got ? '#1e9e57' : '#c2255c';
       ctx.lineWidth = 2.6;
       if (!quest.got) ctx.setLineDash([7, 5]);
       ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(x + 44, y + 25, 19, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(x + 44, y + 22, 17, 0, 7); ctx.fill();
       ctx.strokeStyle = quest.got ? '#1e9e57' : '#ef476f'; ctx.lineWidth = 2.2; ctx.stroke();
-      PP.drawIngredient(ctx, quest.id, x + 44, y + 25, 14);
+      PP.drawIngredient(ctx, quest.id, x + 44, y + 22, 13);
       text(ctx, quest.got ? 'BONUS QUEST DONE!' : 'BONUS QUEST (OPTIONAL)',
-        x + 72, y + 16, 14.5, quest.got ? '#1e7a46' : '#c2255c');
+        x + 72, y + 14, 14.5, quest.got ? '#1e7a46' : '#c2255c');
       text(ctx, quest.got ? qIng.name + ' fetched!'
         : 'Fetch a ' + qIng.name,
-        x + 72, y + 37, 18, INK);
-      pill(ctx, quest.got ? '✓ +500' : '★ +500', x + w - 52, y + 25, 16,
+        x + 72, y + 32, 18, INK);
+      pill(ctx, quest.got ? '✓ +500' : '★ +500', x + w - 52, y + 22, 16,
         quest.got ? '#1e9e57' : '#c2255c', '#ffffff');
-      y += 58;
+      y += 50;
     }
     // combo meter: multiplier, draining timer ring and banked bonus
     var comboLive = state.comboUntil && now < state.comboUntil;
     var comboFrac = comboLive
       ? Math.max(0, Math.min(1, (state.comboUntil - now) / 12000)) : 0;
     ctx.fillStyle = comboLive ? '#3d2408' : '#f3e7cf';
-    rr(ctx, x + 16, y, w - 32, 46, 12); ctx.fill();
+    rr(ctx, x + 16, y, w - 32, 42, 12); ctx.fill();
     ctx.strokeStyle = comboLive ? '#f59e0b' : '#c9a86a';
     ctx.lineWidth = comboLive ? 3 : 2; ctx.stroke();
-    text(ctx, 'COMBO', x + 32, y + 15, 14.5, comboLive ? '#ffd60a' : '#9a5b13');
-    text(ctx, comboLive ? '×' + state.comboMult : '×1', x + 32, y + 35, 21,
+    text(ctx, 'COMBO', x + 32, y + 14, 14.5, comboLive ? '#ffd60a' : '#9a5b13');
+    text(ctx, comboLive ? '×' + state.comboMult : '×1', x + 32, y + 32, 20,
       comboLive ? '#ffffff' : '#b09a72');
     // chain pips: two quick pickups light ×2, three light ×3
     for (var pip = 0; pip < 3; pip++) {
       ctx.fillStyle = comboLive && pip < state.comboMult ? '#ffb703' : 'rgba(160,130,80,0.35)';
-      ctx.beginPath(); ctx.arc(x + 96 + pip * 22, y + 16, 7, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(x + 96 + pip * 22, y + 15, 7, 0, 7); ctx.fill();
     }
     text(ctx, comboLive ? 'next pickup fast!  +' + state.comboBonus
       : 'quick pickups build ×2 / ×3',
-      x + 88, y + 36, 14.5, comboLive ? '#ffe9b8' : '#9a5b13', 'left', 700);
+      x + 88, y + 33, 14.5, comboLive ? '#ffe9b8' : '#9a5b13', 'left', 700);
     // timer ring draining over the combo window
-    var ringX = x + w - 44, ringY = y + 23;
+    var ringX = x + w - 44, ringY = y + 21;
     ctx.strokeStyle = comboLive ? 'rgba(255,255,255,0.3)' : 'rgba(160,130,80,0.35)';
     ctx.lineWidth = 5;
     ctx.beginPath(); ctx.arc(ringX, ringY, 14, 0, 7); ctx.stroke();
@@ -1802,12 +1628,28 @@
       text(ctx, String(Math.ceil((state.comboUntil - now) / 1000)), ringX, ringY + 1,
         15, '#ffffff', 'center');
     }
-    y += 54;
-    var level = state.layout.level;
-    var par = PP.parFor(level, PP.modeById(state.mode));
-    text(ctx, 'MAP ' + state.charted + '% CHARTED', x + 20, y + 13, 18, INK);
-    text(ctx, 'PAR ' + formatTime(par.parTime) + ' · ' + par.parMoves,
-      x + w - 20, y + 13, 15, '#7c4a21', 'right');
+    y += 48;
+    // tools inventory: only mechanics that truly function, live status
+    var missing = layout.items.some(function (i) { return !i.got; });
+    var tools = [
+      ['MIMI HINT', now < state.sniffUntil ? 'SNIFFING!' : missing ? 'READY' : '—',
+        now < state.sniffUntil || missing],
+      ['CART LEVER', layout.lever ? (state.cartState ? 'CARTS EAST' : 'CARTS WEST') : '—',
+        !!layout.lever],
+      ['SHORTCUT KEY', !layout.keyCell ? '—' : state.hasKey ? 'OPEN' : 'FIND KEY',
+        !!layout.keyCell && state.hasKey]
+    ];
+    tools.forEach(function (t, i) {
+      var tw = (w - 32 - 16) / 3, tx = x + 16 + i * (tw + 8);
+      ctx.fillStyle = t[2] ? '#e2f7e6' : '#f3e7cf';
+      rr(ctx, tx, y, tw, 42, 10); ctx.fill();
+      ctx.strokeStyle = t[2] ? '#1e9e57' : '#c9a86a'; ctx.lineWidth = 2; ctx.stroke();
+      text(ctx, t[0], tx + tw / 2, y + 13, 11.5, '#9a5b13', 'center');
+      text(ctx, t[1], tx + tw / 2, y + 31, 14.5, t[2] ? '#1e7a46' : '#8a7350', 'center');
+    });
+    y += 48;
+    text(ctx, 'MAP — FILLS AS YOU GO', x + 20, y + 14, 16.5, INK);
+    text(ctx, state.charted + '%', x + w - 20, y + 14, 26, '#c0392b', 'right');
     y += 26;
     // minimap takes whatever panel height is left above the buttons
     var buttonsY = v.mazeY + v.mazeH - 38;

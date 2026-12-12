@@ -17,8 +17,9 @@ cat, trots along behind you the whole way and sits down when you stop.
 - **Collect** every ingredient on the shopping list; your basket fills as you go.
 - **Escape:** the GATE stays locked until the list is complete, then it turns
   green — EXIT OPEN, run!
-- Your **map fills in** as you walk (MAP % CHARTED), and every run is
-  **timed and counted** (TIME + MOVES, with par-pace bars under each).
+- Your **map fills in** as you walk (MAP — FILLS AS YOU GO, with a big %),
+  your walked route trails behind you in teal, and every run is
+  **timed and counted** (TIME + MOVES, each with its PAR beside it).
 - **Mind the red SPILL +3s puddles** — stepping in spilled chili costs
   3 seconds. A vendor will happily sell you fresh ones instead.
 - **Choose your morning** on the title screen (click a card or press

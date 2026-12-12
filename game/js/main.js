@@ -13,7 +13,7 @@
     // actual path, sits when she stops. No collision.
     cat: { px: 1.55, py: 1.3, dir: 1, sitting: true, moving: false },
     catTrail: [],
-    time: 0, moves: 0, charted: 0, explored: {}, trail: {},
+    time: 0, moves: 0, charted: 0, explored: {}, trail: {}, route: [],
     hasKey: false, cartState: 0, gateOpen: false,
     path: [], heldDir: null, stepFrom: null, stepTo: null, stepT: 0,
     message: '', msgUntil: 0, particles: [],
@@ -159,6 +159,7 @@
     state.catTrail = [[s[0], s[1]]];
     state.time = 0; state.moves = 0; state.explored = {}; state.charted = 0;
     state.trail = {}; state.trail[s[0] + ',' + s[1]] = true;
+    state.route = [[s[0], s[1]]];
     state.hasKey = false; state.cartState = 0; state.gateOpen = false;
     state.path = []; state.stepFrom = null; state.stepTo = null;
     state.particles = []; state.started = false; state.leverCooldown = 0;
@@ -178,6 +179,8 @@
   function onEnterCell(x, y) {
     var layout = state.layout;
     state.trail[x + ',' + y] = true;
+    var lastRoute = state.route[state.route.length - 1];
+    if (!lastRoute || lastRoute[0] !== x || lastRoute[1] !== y) state.route.push([x, y]);
     chartAround(x, y);
     layout.items.forEach(function (it) {
       if (!it.got && it.x === x && it.y === y) {
@@ -493,87 +496,68 @@
   function applyShotScenario(name) {
     if (name === 'title') { loadLevel(0, false); state.screen = 'title'; return; }
     if (name === 'cover') {
-      // Genuine mid-run cover: 2 of 3 in the basket, map partly charted,
-      // heading for the last ingredient, an unhit SPILL clear of labels.
-      // Every order/partial-walk is really played, then scored for framing.
+      // Genuine mid-run cover on level 3 (denser maze, 5-item list, key +
+      // lever + carts all real): key taken, 4 of 5 in the basket, combo
+      // live, heading for the last ingredient. Every order/partial-walk
+      // is really played through onEnterCell, then scored for framing.
       function playCover(order, steps) {
-        loadLevel(0, false); state.screen = 'play';
-        var items = state.layout.items;
-        walkPathTo(items[order[0]].x, items[order[0]].y);
-        walkPathTo(items[order[1]].x, items[order[1]].y);
-        var last = items[order[2]];
-        var path = PP.findPath(state.layout.wall, state.layout.cols, state.layout.rows,
+        loadLevel(2, false); state.screen = 'play';
+        var layout = state.layout, items = layout.items;
+        if (layout.keyCell) walkPathTo(layout.keyCell.x, layout.keyCell.y);
+        order.slice(0, 4).forEach(function (n) { walkPathTo(items[n].x, items[n].y); });
+        var last = items[order[4]];
+        var path = PP.findPath(layout.wall, layout.cols, layout.rows,
           state.player.x, state.player.y, last.x, last.y, blockedCells());
         if (path) {
           path.slice(0, Math.min(steps, Math.max(0, path.length - 5))).forEach(function (c) {
             state.player.dir = [Math.sign(c[0] - state.player.x), Math.sign(c[1] - state.player.y)];
             state.player.x = c[0]; state.player.y = c[1];
             state.player.px = c[0]; state.player.py = c[1];
-            state.moves++; state.trail[c[0] + ',' + c[1]] = true; chartAround(c[0], c[1]);
             state.catTrail.push([c[0], c[1]]);
+            state.moves++; onEnterCell(c[0], c[1]);
           });
         }
         snapCat();
         return last;
       }
-      var orders = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
+      var orders = [];
+      (function permute(rest, acc) {
+        if (!rest.length) { orders.push(acc); return; }
+        rest.forEach(function (n, i) {
+          permute(rest.slice(0, i).concat(rest.slice(i + 1)), acc.concat(n));
+        });
+      })([0, 1, 2, 3, 4], []);
       var best = null;
       orders.forEach(function (order) {
-        [0, 3, 5, 7].forEach(function (steps) {
+        [0, 4, 8].forEach(function (steps) {
           var last = playCover(order, steps);
-          if (collected() !== 2) return;
+          if (collected() !== 4 || last.got || !state.hasKey) return;
           var layout = state.layout, p = state.player;
           var dLast = Math.hypot(last.x - p.x, last.y - p.y);
           var dGate = Math.hypot(layout.gate[0] - p.x, layout.gate[1] - p.y);
           var hitSpills = layout.spills.filter(function (sp) { return sp.hit; }).length;
           var clearSpill = layout.spills.some(function (sp) {
-            return !sp.hit && sp.y >= 2 &&
-              Math.hypot(sp.x - p.x, sp.y - p.y) >= 2.6 &&
-              Math.hypot(sp.x - layout.gate[0], sp.y - layout.gate[1]) >= 2 &&
-              Math.hypot(sp.x - last.x, sp.y - last.y) >= 2;
+            return !sp.hit && Math.hypot(sp.x - p.x, sp.y - p.y) >= 3 &&
+              Math.hypot(sp.x - layout.gate[0], sp.y - layout.gate[1]) >= 2.5;
           });
-          var nearSpill = 0;
-          layout.spills.forEach(function (sp) {
-            if (!sp.hit) nearSpill += Math.max(0, 4.2 - Math.hypot(sp.x - p.x, sp.y - p.y)) * 7;
-          });
-          var vendor = PP.vendorFor ? PP.vendorFor(layout) : null;
-          var dVendor = vendor ? Math.hypot(vendor.x - p.x, vendor.y - p.y) : 99;
-          // the quest mango should read in frame too: visible, off the
-          // direct route, clear of the last ingredient and the gate labels
           var quest = layout.quest;
-          var dQuest = quest ? Math.hypot(quest.x - p.x, quest.y - p.y) : 99;
-          // the hint arrow's name label floats ~2.4 tiles toward the last
-          // ingredient; keep the quest treat out from under it
-          var hdx = last.x - p.x, hdy = last.y - p.y, hLen = Math.hypot(hdx, hdy) || 1;
-          var labelX = p.x + hdx / hLen * 2.4, labelY = p.y + hdy / hLen * 2.4;
-          var questCrowd = quest ? Math.max(0, 4 - Math.hypot(quest.x - last.x, quest.y - last.y)) * 22 +
-            Math.max(0, 3.5 - Math.hypot(quest.x - layout.gate[0], quest.y - layout.gate[1])) * 14 +
-            Math.max(0, 2.4 - Math.hypot(quest.x - labelX, quest.y - labelY)) * 30 : 30;
-          var score = Math.abs(state.charted - 58) + state.moves * 0.1 +
-            Math.max(0, 5 - dLast) * 9 + Math.max(0, 5 - dGate) * 7 +
-            Math.max(0, p.x - (layout.cols - 6)) * 10 +
+          var dQuest = quest && !quest.got ? Math.hypot(quest.x - p.x, quest.y - p.y) : 6;
+          var score = Math.abs(state.charted - 70) * 1.4 + state.moves * 0.08 +
+            Math.max(0, 5.5 - dLast) * 10 + Math.max(0, dLast - 12) * 6 +
+            Math.max(0, 5 - dGate) * 8 + Math.max(0, dGate - 15) * 4 +
+            Math.max(0, p.x - (layout.cols - 5)) * 12 +
             Math.max(0, p.y - (layout.rows - 4)) * 12 +
-            Math.max(0, 4 - p.x) * 16 + Math.max(0, 3 - p.y) * 10 +
-            hitSpills * 5 + nearSpill + (clearSpill ? 0 : 30) +
-            Math.max(0, 3 - dVendor) * 8 +
-            Math.max(0, 3.8 - dQuest) * 14 + Math.max(0, dQuest - 9) * 2.5 + questCrowd;
-          if (!best || score < best.score) {
-            best = { order: order, steps: steps, score: score };
-          }
+            Math.max(0, 6 - p.x) * 16 + Math.max(0, 6 - p.y) * 20 +
+            hitSpills * 4 + (clearSpill ? 0 : 26) +
+            Math.max(0, 3.5 - dQuest) * 12 + Math.max(0, dQuest - 10) * 2;
+          if (!best || score < best.score) best = { order: order, steps: steps, score: score };
         });
       });
-      var chosen = best || { order: [0, 1, 2], steps: 5 };
-      var lastItem = playCover(chosen.order, chosen.steps);
-      // Back-to-back pickups: combo genuinely live at ×2. Mimi has caught
-      // the last scent and sits pointing at it, as when a player pauses.
-      state.time = 47;
-      state.sniffUntil = performance.now() + 60000;
-      state.sniffTarget = lastItem;
-      state.cat.sitting = true;
-      if (Math.abs(lastItem.x - state.cat.px) > 0.2) {
-        state.cat.dir = lastItem.x > state.cat.px ? 1 : -1;
-      }
-      say('COMBO ×2 — one more: ' + PP.INGREDIENTS[lastItem.id].name + '!', 60000);
+      var chosen = best || { order: [0, 1, 2, 3, 4], steps: 4 };
+      playCover(chosen.order, chosen.steps);
+      state.time = Math.round(state.moves * 0.6);
+      say(collected() + '/' + state.layout.items.length +
+        ' — ONE MORE OPENS THE GATE', 60000);
       return;
     }
     if (name === 'tool') {
