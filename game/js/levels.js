@@ -19,35 +19,38 @@
   };
 
   // Four mornings: bigger market, longer list, then tools and wrong-turn costs.
-  // parTime/parMoves set the 3-star bar; seeds make every run reproducible.
+  // braid opens loops, stalls walls corridor cells back in as extra market
+  // stalls (see densifyStalls) so every board reads as a dense maze, and
+  // parTime/parMoves set the 3-star bar at roughly 1.9x the optimal tour.
+  // Seeds make every run reproducible.
   PP.LEVELS = [
     {
       title: 'First Light', local: 'Pagi Pertama', seed: 12071,
-      cols: 17, rows: 13, braid: 5,
+      cols: 19, rows: 15, braid: 20, stalls: 26,
       items: ['chili', 'coconut', 'banana'],
       key: false, lever: false, carts: 0, spills: 0,
-      parTime: 90, parMoves: 130, sky: ['#bfeaff', '#fff3c4'], sun: 0.16
+      parTime: 100, parMoves: 150, sky: ['#bfeaff', '#fff3c4'], sun: 0.16
     },
     {
       title: 'Alley Key', local: 'Kunci Gang', seed: 27183,
-      cols: 21, rows: 15, braid: 8,
+      cols: 23, rows: 17, braid: 28, stalls: 36,
       items: ['egg', 'tomato', 'banana', 'lime'],
       key: true, lever: false, carts: 0, spills: 3,
-      parTime: 135, parMoves: 195, sky: ['#a8e6ff', '#ffeec2'], sun: 0.34
+      parTime: 165, parMoves: 240, sky: ['#a8e6ff', '#ffeec2'], sun: 0.34
     },
     {
       title: 'Cart Jam', local: 'Gerobak Macet', seed: 31415,
-      cols: 25, rows: 17, braid: 11,
+      cols: 27, rows: 19, braid: 38, stalls: 48,
       items: ['fish', 'rice', 'chili', 'mango', 'coconut'],
       key: true, lever: true, carts: 2, spills: 5,
-      parTime: 185, parMoves: 270, sky: ['#9fdcff', '#fff0bd'], sun: 0.55
+      parTime: 220, parMoves: 320, sky: ['#9fdcff', '#fff0bd'], sun: 0.55
     },
     {
       title: 'Market Rush', local: 'Pasar Ramai', seed: 42424,
-      cols: 29, rows: 19, braid: 15,
+      cols: 31, rows: 21, braid: 50, stalls: 64,
       items: ['coffee', 'egg', 'fish', 'tomato', 'banana', 'lime'],
       key: true, lever: true, carts: 3, spills: 7,
-      parTime: 245, parMoves: 365, sky: ['#8fd4ff', '#ffe9ae'], sun: 0.78
+      parTime: 270, parMoves: 400, sky: ['#8fd4ff', '#ffe9ae'], sun: 0.78
     }
   ];
 

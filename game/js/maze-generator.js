@@ -23,8 +23,10 @@
   function key(x, y) { return x + ',' + y; }
   PP.cellKey = key;
 
-  // Recursive-backtracker aisles between stall blocks, then braid a few loops
-  // so a wrong turn is a detour, not always a dead end.
+  // Recursive-backtracker aisles between stall blocks, then braid loops so a
+  // wrong turn is a detour, not always a dead end. The braid is deliberately
+  // generous: densifyStalls then walls corridor cells back in, so stalls end
+  // up inside the long straight aisles instead of only between them.
   function carveAisles(cols, rows, braid, rand) {
     var wall = [];
     for (var y = 0; y < rows; y++) { wall.push(new Array(cols).fill(true)); }
@@ -53,6 +55,95 @@
       var horiz = !wall[by][bx - 1] && !wall[by][bx + 1];
       var vert = !wall[by - 1][bx] && !wall[by + 1][bx];
       if (horiz !== vert) { wall[by][bx] = false; opened++; }
+    }
+    return wall;
+  }
+
+  // Fast connectivity probe for densifyStalls: can start still reach every
+  // remaining floor cell? Integer-indexed flood fill, no object keys.
+  function allConnected(wall, cols, rows, sx, sy, floorTotal) {
+    var seen = new Uint8Array(cols * rows);
+    var stack = [sy * cols + sx];
+    seen[sy * cols + sx] = 1;
+    var reached = 0;
+    while (stack.length) {
+      var at = stack.pop(), x = at % cols, y = (at / cols) | 0;
+      reached++;
+      for (var i = 0; i < DIRS.length; i++) {
+        var nx = x + DIRS[i][0], ny = y + DIRS[i][1];
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+        var n = ny * cols + nx;
+        if (wall[ny][nx] || seen[n]) continue;
+        seen[n] = 1;
+        stack.push(n);
+      }
+    }
+    return reached === floorTotal;
+  }
+
+  // Densify the maze: drop extra stall blocks into the aisles themselves.
+  // Candidates are scored for breaking up long straight corridors (a stall
+  // in a horizontal run beats one in a corner), and a candidate is only
+  // accepted if every remaining aisle cell stays reachable — so the market
+  // gets visibly denser without ever sealing off a route. Dead-end tips are
+  // only pruned once no corridor cell can be walled, and the cells around
+  // the start and the gate are never touched.
+  function densifyStalls(wall, cols, rows, count, rand, start, gate) {
+    function protectedCell(x, y) {
+      return Math.abs(x - start[0]) + Math.abs(y - start[1]) <= 1 ||
+             Math.abs(x - gate[0]) + Math.abs(y - gate[1]) <= 1;
+    }
+    var floorTotal = 0, x, y;
+    for (y = 0; y < rows; y++) for (x = 0; x < cols; x++) {
+      if (!wall[y][x]) floorTotal++;
+    }
+    var added = {};
+    for (var n = 0; n < count; n++) {
+      var candidates = [];
+      for (y = 1; y < rows - 1; y++) for (x = 1; x < cols - 1; x++) {
+        if (wall[y][x] || protectedCell(x, y)) continue;
+        var deg = degree(wall, cols, rows, x, y);
+        if (deg === 0) continue;
+        var horiz = !wall[y][x - 1] && !wall[y][x + 1];
+        var vert = !wall[y - 1][x] && !wall[y + 1][x];
+        // length of the straight aisle run through this cell, both ways
+        var run = 1, rx;
+        for (rx = x - 1; rx >= 0 && !wall[y][rx]; rx--) run++;
+        for (rx = x + 1; rx < cols && !wall[y][rx]; rx++) run++;
+        var runV = 1, ry;
+        for (ry = y - 1; ry >= 0 && !wall[ry][x]; ry--) runV++;
+        for (ry = y + 1; ry < rows && !wall[ry][x]; ry++) runV++;
+        var extraNeighbours = 0;
+        for (var d = 0; d < DIRS.length; d++) {
+          if (added[key(x + DIRS[d][0], y + DIRS[d][1])]) extraNeighbours++;
+        }
+        var score = rand() * 2.4 +
+          (horiz && !vert ? 3 : 0) + (vert && !horiz ? 2.2 : 0) +
+          (deg >= 3 ? 1.4 : 0) +
+          Math.min(7, Math.max(run, runV)) * 0.42 +
+          (extraNeighbours === 1 ? 0.5 : extraNeighbours > 1 ? -1.2 : 0) +
+          (deg === 1 ? -6 : 0);
+        candidates.push({ x: x, y: y, deg: deg, score: score });
+      }
+      candidates.sort(function (a, b) { return b.score - a.score; });
+      var placed = false;
+      // corridor cells first; dead-end tips only as a last resort
+      for (var pass = 0; pass < 2 && !placed; pass++) {
+        for (var i = 0; i < candidates.length; i++) {
+          var c = candidates[i];
+          if (pass === 0 && c.deg < 2) continue;
+          if (pass === 1 && c.deg !== 1) continue;
+          wall[c.y][c.x] = true;
+          if (allConnected(wall, cols, rows, start[0], start[1], floorTotal - 1)) {
+            floorTotal--;
+            added[key(c.x, c.y)] = true;
+            placed = true;
+            break;
+          }
+          wall[c.y][c.x] = false;
+        }
+      }
+      if (!placed) break;
     }
     return wall;
   }
@@ -115,22 +206,36 @@
     return n;
   }
 
-  // Spread picks far apart: each next spot maximises its distance to the rest.
+  // Spread picks far apart: each next spot maximises its distance to the rest,
+  // and no pick may sit within 4 tiles of anything already placed (start,
+  // gate, earlier ingredients, key, lever) — nothing trivially adjacent.
   function spreadPicks(cells, distFromStart, count, taken, rand) {
     var picks = [];
+    var avoid = Object.keys(taken).map(function (k) {
+      var parts = k.split(',');
+      return [Number(parts[0]), Number(parts[1])];
+    });
     var pool = cells.filter(function (c) {
-      return !taken[key(c[0], c[1])] && distFromStart[key(c[0], c[1])] >= 6;
+      if (taken[key(c[0], c[1])] || distFromStart[key(c[0], c[1])] < 6) return false;
+      return avoid.every(function (a) {
+        return Math.abs(c[0] - a[0]) + Math.abs(c[1] - a[1]) >= 4;
+      });
     });
     while (picks.length < count && pool.length) {
       var best = null, bestScore = -1;
       for (var i = 0; i < pool.length; i++) {
         var c = pool[i];
+        var tooClose = picks.some(function (p) {
+          return Math.abs(c[0] - p[0]) + Math.abs(c[1] - p[1]) < 4;
+        });
+        if (tooClose) continue;
         var score = distFromStart[key(c[0], c[1])] + rand() * 4;
         for (var j = 0; j < picks.length; j++) {
           score += Math.min(24, Math.abs(c[0] - picks[j][0]) + Math.abs(c[1] - picks[j][1])) * 1.6;
         }
         if (score > bestScore) { bestScore = score; best = c; }
       }
+      if (!best) break;
       picks.push(best);
       taken[key(best[0], best[1])] = true;
       pool = pool.filter(function (c) { return c !== best; });
@@ -154,6 +259,7 @@
     var start = [1, 1];
     var gate = [cols - 2, rows - 2];
     wall[gate[1]][gate[0]] = false;
+    densifyStalls(wall, cols, rows, level.stalls || 0, rand, start, gate);
     var dist = distances(wall, cols, rows, start[0], start[1], null);
     var cells = floorCells(wall, cols, rows);
     var taken = {};
@@ -201,10 +307,32 @@
         return !taken[key(c[0], c[1])] && degree(wall, cols, rows, c[0], c[1]) >= 3 &&
                dist[key(c[0], c[1])] >= 8;
       });
+      // In the denser maze a cart on the wrong junction can seal a whole
+      // branch, so each cart is only accepted if every target stays
+      // reachable with its whole arrangement in place (shortcut shut).
+      var targets = items.map(function (it) { return [it.x, it.y]; });
+      if (keyCell) targets.push([keyCell.x, keyCell.y]);
+      targets.push([lever.x, lever.y], gate);
+      function cartsKeepReachable(set) {
+        var blocked = {};
+        set.forEach(function (c) { blocked[key(c.x, c.y)] = true; });
+        var reach = distances(wall, cols, rows, start[0], start[1], blocked);
+        return targets.every(function (t) {
+          return reach[key(t[0], t[1])] !== undefined;
+        });
+      }
       for (var s = 0; s < 2; s++) {
-        for (var n = 0; n < level.carts && junctions.length; n++) {
-          var idx = Math.floor(rand() * junctions.length);
-          var cell = junctions.splice(idx, 1)[0];
+        // shuffled junction order, greedy accept with the reachability proof
+        var order = junctions.slice();
+        for (var i = order.length - 1; i > 0; i--) {
+          var j = Math.floor(rand() * (i + 1));
+          var tmp = order[i]; order[i] = order[j]; order[j] = tmp;
+        }
+        for (var n = 0; n < order.length && cartSets[s].length < level.carts; n++) {
+          var cell = order[n];
+          if (taken[key(cell[0], cell[1])]) continue;
+          var trial = cartSets[s].concat([{ x: cell[0], y: cell[1] }]);
+          if (!cartsKeepReachable(trial)) continue;
           cartSets[s].push({ x: cell[0], y: cell[1] });
           taken[key(cell[0], cell[1])] = true;
         }

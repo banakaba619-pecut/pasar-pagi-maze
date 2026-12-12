@@ -9,6 +9,11 @@
   var state = {
     screen: 'title', levelIdx: 0, layout: null,
     player: { x: 1, y: 1, px: 1, py: 1, dir: [1, 0], moving: false },
+    // Mimi, the market cat: trails about a tile behind the shopper along
+    // her actual path (never through a stall), sits when she stops.
+    // Purely a companion — no collision, no rules attached.
+    cat: { px: 1.55, py: 1.3, dir: 1, sitting: true, moving: false },
+    catTrail: [],
     time: 0, moves: 0, charted: 0, explored: {}, trail: {},
     hasKey: false, cartState: 0, gateOpen: false,
     path: [], heldDir: null, stepFrom: null, stepTo: null, stepT: 0,
@@ -80,11 +85,67 @@
     return [geo.ox + (x + 0.5) * geo.tile, geo.oy + (y + 0.5) * geo.tile];
   }
 
+  // Where Mimi wants to be: 1.3 tiles behind the shopper, measured back
+  // along the path she actually walked, so the cat rounds corners through
+  // aisles instead of cutting through stalls.
+  function catTarget() {
+    var pts = state.catTrail.concat([[state.player.px, state.player.py]]);
+    var remaining = 1.3;
+    for (var i = pts.length - 1; i > 0; i--) {
+      var dx = pts[i][0] - pts[i - 1][0], dy = pts[i][1] - pts[i - 1][1];
+      var seg = Math.hypot(dx, dy);
+      if (seg >= remaining && seg > 0) {
+        var t = remaining / seg;
+        return [pts[i][0] - dx * t, pts[i][1] - dy * t];
+      }
+      remaining -= seg;
+    }
+    return pts[0];
+  }
+
+  function snapCat() {
+    var target = catTarget();
+    state.cat.px = target[0];
+    state.cat.py = target[1];
+    state.cat.sitting = true;
+    state.cat.moving = false;
+    if (Math.abs(state.player.px - target[0]) > 0.1) {
+      state.cat.dir = state.player.px > target[0] ? 1 : -1;
+    }
+  }
+
+  function updateCat(dt) {
+    var p = state.player, cat = state.cat;
+    var last = state.catTrail[state.catTrail.length - 1];
+    if (!last || Math.hypot(p.px - last[0], p.py - last[1]) > 0.12) {
+      state.catTrail.push([p.px, p.py]);
+      if (state.catTrail.length > 240) state.catTrail.splice(0, 80);
+    }
+    var target = catTarget();
+    var dx = target[0] - cat.px, dy = target[1] - cat.py;
+    var dist = Math.hypot(dx, dy);
+    if (dist > 0.045) {
+      var speed = Math.min(7.5, 2.4 + dist * 4.5) * dt;
+      var step = Math.min(dist, speed);
+      cat.px += dx / dist * step;
+      cat.py += dy / dist * step;
+      if (Math.abs(dx) > 0.06) cat.dir = dx > 0 ? 1 : -1;
+      cat.moving = true;
+      cat.sitting = false;
+    } else {
+      cat.moving = false;
+      cat.sitting = true;
+      if (Math.abs(p.px - cat.px) > 0.1) cat.dir = p.px > cat.px ? 1 : -1;
+    }
+  }
+
   function loadLevel(idx, keepTotals) {
     state.levelIdx = idx;
     state.layout = PP.buildLevel(PP.LEVELS[idx], idx);
     var s = state.layout.start;
     state.player = { x: s[0], y: s[1], px: s[0], py: s[1], dir: [1, 0], moving: false };
+    state.cat = { px: s[0] + 0.55, py: s[1] + 0.3, dir: 1, sitting: true, moving: false };
+    state.catTrail = [[s[0], s[1]]];
     state.time = 0; state.moves = 0; state.explored = {}; state.charted = 0;
     state.trail = {}; state.trail[s[0] + ',' + s[1]] = true;
     state.hasKey = false; state.cartState = 0; state.gateOpen = false;
@@ -227,6 +288,7 @@
         }
       }
     }
+    if (state.screen === 'play' || state.screen === 'win') updateCat(dt);
     state.particles = state.particles.filter(function (pt) {
       pt.life -= dt;
       pt.x += pt.vx * dt; pt.y += pt.vy * dt;
@@ -323,46 +385,66 @@
       state.player.dir = [Math.sign(c[0] - state.player.x), Math.sign(c[1] - state.player.y)];
       state.player.x = c[0]; state.player.y = c[1];
       state.player.px = c[0]; state.player.py = c[1];
+      state.catTrail.push([c[0], c[1]]);
       state.moves++;
       onEnterCell(c[0], c[1]);
     });
     state.started = true;
+    snapCat();
     return true;
   }
 
   function applyShotScenario(name) {
     if (name === 'title') { loadLevel(0, false); state.screen = 'title'; return; }
     if (name === 'cover') {
-      // Try every pair order; keep a genuine mid-run: exactly 2 of 3 in the
-      // basket, map partly charted, heading for the last ingredient.
-      var orders = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
-      var best = null;
-      orders.forEach(function (order) {
+      // Genuine mid-run for the cover: exactly 2 of 3 in the basket, map
+      // partly charted, heading for the last ingredient with Mimi trailing.
+      // Every order and a few partial-walk lengths are really played, then
+      // scored for framing: charted near 58%, last item and gate in view
+      // but not crowded, shopper away from the board edges.
+      function playCover(order, steps) {
         loadLevel(0, false); state.screen = 'play';
         var items = state.layout.items;
         walkPathTo(items[order[0]].x, items[order[0]].y);
         walkPathTo(items[order[1]].x, items[order[1]].y);
-        if (collected() !== 2) return;
-        var score = Math.abs(state.charted - 58) + state.moves * 0.15;
-        if (!best || score < best.score) best = { order: order, score: score };
-      });
-      loadLevel(0, false); state.screen = 'play';
-      var items2 = state.layout.items, ord = best ? best.order : [0, 1, 2];
-      walkPathTo(items2[ord[0]].x, items2[ord[0]].y);
-      walkPathTo(items2[ord[1]].x, items2[ord[1]].y);
-      var last = items2[ord[2]];
-      var path = PP.findPath(state.layout.wall, state.layout.cols, state.layout.rows,
-        state.player.x, state.player.y, last.x, last.y, blockedCells());
-      if (path && path.length > 4) {
-        path.slice(0, Math.min(path.length - 3, 7)).forEach(function (c) {
-          state.player.dir = [Math.sign(c[0] - state.player.x), Math.sign(c[1] - state.player.y)];
-          state.player.x = c[0]; state.player.y = c[1];
-          state.player.px = c[0]; state.player.py = c[1];
-          state.moves++; state.trail[c[0] + ',' + c[1]] = true; chartAround(c[0], c[1]);
-        });
+        var last = items[order[2]];
+        var path = PP.findPath(state.layout.wall, state.layout.cols, state.layout.rows,
+          state.player.x, state.player.y, last.x, last.y, blockedCells());
+        if (path) {
+          path.slice(0, Math.min(steps, Math.max(0, path.length - 5))).forEach(function (c) {
+            state.player.dir = [Math.sign(c[0] - state.player.x), Math.sign(c[1] - state.player.y)];
+            state.player.x = c[0]; state.player.y = c[1];
+            state.player.px = c[0]; state.player.py = c[1];
+            state.moves++; state.trail[c[0] + ',' + c[1]] = true; chartAround(c[0], c[1]);
+            state.catTrail.push([c[0], c[1]]);
+          });
+        }
+        snapCat();
+        return last;
       }
+      var orders = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
+      var best = null;
+      orders.forEach(function (order) {
+        [0, 3, 5, 7].forEach(function (steps) {
+          var last = playCover(order, steps);
+          if (collected() !== 2) return;
+          var layout = state.layout, p = state.player;
+          var dLast = Math.hypot(last.x - p.x, last.y - p.y);
+          var dGate = Math.hypot(layout.gate[0] - p.x, layout.gate[1] - p.y);
+          var score = Math.abs(state.charted - 58) + state.moves * 0.1 +
+            Math.max(0, 5 - dLast) * 9 + Math.max(0, 5 - dGate) * 7 +
+            Math.max(0, p.x - (layout.cols - 5)) * 5 +
+            Math.max(0, p.y - (layout.rows - 4)) * 5 +
+            Math.max(0, 3 - p.x) * 4 + Math.max(0, 3 - p.y) * 4;
+          if (!best || score < best.score) {
+            best = { order: order, steps: steps, score: score };
+          }
+        });
+      });
+      var chosen = best || { order: [0, 1, 2], steps: 5 };
+      var lastItem = playCover(chosen.order, chosen.steps);
       state.time = 47;
-      say('2 of 3 found — one more: ' + PP.INGREDIENTS[last.id].name + '!', 60000);
+      say('2 of 3 found — one more: ' + PP.INGREDIENTS[lastItem.id].name + '!', 60000);
       return;
     }
     if (name === 'tool') {
@@ -372,11 +454,22 @@
       walkPathTo(l3.keyCell.x, l3.keyCell.y);
       walkPathTo(l3.items[1].x, l3.items[1].y);
       if (l3.lever) {
-        // stand beside the lever so carts + lever + shortcut all read
-        var beside = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(function (d) {
-          return [l3.lever.x + d[0], l3.lever.y + d[1]];
-        }).filter(function (c) { return isWalkable(c[0], c[1]); })[0];
-        if (beside) walkPathTo(beside[0], beside[1]);
+        // Stand two tiles from the lever (one if boxed in) so carts +
+        // lever + shortcut all read and the CART LEVER label stays clear
+        // of the YOU pill.
+        var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        var stand = null;
+        for (var di = 0; di < dirs.length && !stand; di++) {
+          var far = [l3.lever.x + dirs[di][0] * 2, l3.lever.y + dirs[di][1] * 2];
+          var near = [l3.lever.x + dirs[di][0], l3.lever.y + dirs[di][1]];
+          if (isWalkable(far[0], far[1]) && isWalkable(near[0], near[1])) stand = far;
+        }
+        if (!stand) {
+          stand = dirs.map(function (d) {
+            return [l3.lever.x + d[0], l3.lever.y + d[1]];
+          }).filter(function (c) { return isWalkable(c[0], c[1]); })[0];
+        }
+        if (stand) walkPathTo(stand[0], stand[1]);
       }
       state.time = 96;
       say('Key found — SHORTCUT open! Mind the carts.', 60000);

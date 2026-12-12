@@ -8,7 +8,8 @@ A bright top-down maze set in an Indonesian morning market (*pasar pagi*).
 The stalls are up, the sun is out, and breakfast is missing: walk the aisles
 between colourful lapak awnings, tick every ingredient off your shopping
 list — cabai, kelapa, pisang and friends — and only then does the red GATE
-swing open. Reach it under par for three stars.
+swing open. Reach it under par for three stars. Mimi, the orange market
+cat, trots along behind you the whole way and sits down when you stop.
 
 ## How to play
 
