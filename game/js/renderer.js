@@ -165,7 +165,7 @@
 
   function drawTopBar(ctx, state, now) {
     drawSky(ctx, state, now);
-    pill(ctx, 'PASAR PAGI · 12 MORNINGS', 196, 46, 21, 'rgba(61,36,8,0.88)', '#ffe9b8');
+    pill(ctx, '12 MORNINGS · PATROL +5s', 196, 46, 21, 'rgba(61,36,8,0.88)', '#ffe9b8');
     var level = state.layout.level;
     var mode = PP.modeById(state.mode);
     var par = PP.parFor(level, mode);

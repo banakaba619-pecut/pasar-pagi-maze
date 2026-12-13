@@ -1,4 +1,4 @@
-# Pasar Pagi: 12 mornings, combo ×3, patrol carts +5s, 1 cat
+# Pasar Pagi: 12 mornings, patrol carts +5s, combo ×3, freshness meter, 1 cat — a bright market maze
 
 [![make.fun bounty](https://make.fun/badge/best-maze-game-20261212-1200.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
 [![rank](https://make.fun/badge/best-maze-game-20261212-1200/banakaba619-pecut/pasar-pagi-maze/rank.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)

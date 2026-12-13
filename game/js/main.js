@@ -667,7 +667,7 @@
     }
     if (name === 'tool') {
       loadLevel(11, false); state.screen = 'play';
-      var nextItem = greedyTour(4, true);
+      var nextItem = greedyTour(6, true);
       if (nextItem) {
         var tpath = PP.findPath(state.layout.wall, state.layout.cols,
           state.layout.rows, state.player.x, state.player.y,
@@ -683,8 +683,9 @@
         }
       }
       state.medals = [3, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2];
-      finishShot(Math.round(state.moves * 0.58), 48,
-        'PATROL +5s — MIND THE DASHED RED ROUTE');
+      finishShot(Math.round(state.moves * 0.58), 61,
+        collected() + '/' + state.layout.items.length +
+        ' — ONE MORE OPENS THE GATE • PATROL +5s');
       return;
     }
     if (name === 'gate') {
